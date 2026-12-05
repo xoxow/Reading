@@ -1,0 +1,927 @@
+{
+ "font": "Cambria",
+ "kind": "glyph",
+ "note": "Word가 만든 PDF의 Cambria Math. 위첨자용 작은 글자(1·2단계, GID 차이 248)·크기별 괄호·√·∑ 같은 OpenType MATH 변형 글리프가 ToUnicode에서 빠져 있다. 글리프 모양은 'A First Course in Probability 10판' PDF에서 눈으로 확인.",
+ "glyphs": [
+  {
+   "gid": 817,
+   "hash": "7e17bdb56f04",
+   "char": "∼"
+  },
+  {
+   "gid": 976,
+   "hash": "f8f6abcefac9",
+   "char": "f"
+  },
+  {
+   "gid": 1516,
+   "hash": "1f184cf17950",
+   "char": "∫"
+  },
+  {
+   "gid": 2868,
+   "hash": "3dd591eca68d",
+   "char": "0"
+  },
+  {
+   "gid": 2869,
+   "hash": "c4f050e29f8b",
+   "char": "1"
+  },
+  {
+   "gid": 2870,
+   "hash": "f2dbbc8586ea",
+   "char": "2"
+  },
+  {
+   "gid": 2871,
+   "hash": "3645104e1212",
+   "char": "3"
+  },
+  {
+   "gid": 2872,
+   "hash": "7b93ab268e02",
+   "char": "4"
+  },
+  {
+   "gid": 2873,
+   "hash": "98d39f2c61f6",
+   "char": "5"
+  },
+  {
+   "gid": 2874,
+   "hash": "0f405a85e9cb",
+   "char": "6"
+  },
+  {
+   "gid": 2875,
+   "hash": "551217305a38",
+   "char": "7"
+  },
+  {
+   "gid": 2876,
+   "hash": "85d713d013ae",
+   "char": "8"
+  },
+  {
+   "gid": 2877,
+   "hash": "cf06e963e64c",
+   "char": "9"
+  },
+  {
+   "gid": 2911,
+   "hash": "083e49560335",
+   "char": "a"
+  },
+  {
+   "gid": 2917,
+   "hash": "fd0624c9bdb5",
+   "char": "g"
+  },
+  {
+   "gid": 2919,
+   "hash": "3fdac544a931",
+   "char": "i"
+  },
+  {
+   "gid": 2920,
+   "hash": "7d87524c4e57",
+   "char": "j"
+  },
+  {
+   "gid": 2922,
+   "hash": "7033fece32cd",
+   "char": "l"
+  },
+  {
+   "gid": 2923,
+   "hash": "64ffe1c43f68",
+   "char": "m"
+  },
+  {
+   "gid": 2924,
+   "hash": "f9c1f4b5ee29",
+   "char": "n"
+  },
+  {
+   "gid": 2925,
+   "hash": "c8457989eda5",
+   "char": "o"
+  },
+  {
+   "gid": 2934,
+   "hash": "f13a25b0e6f8",
+   "char": "x"
+  },
+  {
+   "gid": 2939,
+   "hash": "9e97e5046da7",
+   "char": "Γ"
+  },
+  {
+   "gid": 2996,
+   "hash": "ab6ca6763dd0",
+   "char": "<"
+  },
+  {
+   "gid": 2997,
+   "hash": "db96a751c7e9",
+   "char": ">"
+  },
+  {
+   "gid": 2998,
+   "hash": "2fbf7ed07940",
+   "char": "∞"
+  },
+  {
+   "gid": 2999,
+   "hash": "8dec473925ca",
+   "char": "≠"
+  },
+  {
+   "gid": 3002,
+   "hash": "45b729777f25",
+   "char": "𝐴"
+  },
+  {
+   "gid": 3003,
+   "hash": "55b790f77bce",
+   "char": "𝐵"
+  },
+  {
+   "gid": 3004,
+   "hash": "3d3710d2bb6b",
+   "char": "𝐶"
+  },
+  {
+   "gid": 3005,
+   "hash": "ac21d28df443",
+   "char": "𝐷"
+  },
+  {
+   "gid": 3006,
+   "hash": "748b6cce3fac",
+   "char": "𝐸"
+  },
+  {
+   "gid": 3007,
+   "hash": "f2e2c0b9c31e",
+   "char": "𝐹"
+  },
+  {
+   "gid": 3009,
+   "hash": "7c44f923255f",
+   "char": "𝐻"
+  },
+  {
+   "gid": 3010,
+   "hash": "70b9ea1cce33",
+   "char": "𝐼"
+  },
+  {
+   "gid": 3012,
+   "hash": "d403ddad36e3",
+   "char": "𝐾"
+  },
+  {
+   "gid": 3013,
+   "hash": "99fc3277b7d7",
+   "char": "𝐿"
+  },
+  {
+   "gid": 3014,
+   "hash": "b112eaf6b194",
+   "char": "𝑀"
+  },
+  {
+   "gid": 3015,
+   "hash": "d4e2751ec3d4",
+   "char": "𝑁"
+  },
+  {
+   "gid": 3016,
+   "hash": "72731bf24b61",
+   "char": "𝑂"
+  },
+  {
+   "gid": 3017,
+   "hash": "f6daa6a707eb",
+   "char": "𝑃"
+  },
+  {
+   "gid": 3018,
+   "hash": "8d1296789a6a",
+   "char": "𝑄"
+  },
+  {
+   "gid": 3019,
+   "hash": "f614c1577b48",
+   "char": "𝑅"
+  },
+  {
+   "gid": 3020,
+   "hash": "42acbec80764",
+   "char": "𝑆"
+  },
+  {
+   "gid": 3021,
+   "hash": "437c80df37f0",
+   "char": "𝑇"
+  },
+  {
+   "gid": 3022,
+   "hash": "a99381c129ad",
+   "char": "𝑈"
+  },
+  {
+   "gid": 3023,
+   "hash": "3c87f7fa371a",
+   "char": "𝑉"
+  },
+  {
+   "gid": 3024,
+   "hash": "cc35b1b2434a",
+   "char": "𝑊"
+  },
+  {
+   "gid": 3025,
+   "hash": "9a00711902b3",
+   "char": "𝑋"
+  },
+  {
+   "gid": 3026,
+   "hash": "50e7a6c29c31",
+   "char": "𝑌"
+  },
+  {
+   "gid": 3027,
+   "hash": "ee33d365708a",
+   "char": "𝑍"
+  },
+  {
+   "gid": 3028,
+   "hash": "f827996ca19a",
+   "char": "𝑎"
+  },
+  {
+   "gid": 3029,
+   "hash": "229defbc33a4",
+   "char": "𝑏"
+  },
+  {
+   "gid": 3030,
+   "hash": "294488ece504",
+   "char": "𝑐"
+  },
+  {
+   "gid": 3031,
+   "hash": "151c81a63857",
+   "char": "𝑑"
+  },
+  {
+   "gid": 3032,
+   "hash": "71c36e94be16",
+   "char": "𝑒"
+  },
+  {
+   "gid": 3033,
+   "hash": "40ac4515d241",
+   "char": "𝑓"
+  },
+  {
+   "gid": 3034,
+   "hash": "97636ec16d7f",
+   "char": "𝑔"
+  },
+  {
+   "gid": 3035,
+   "hash": "87bd7a9c3fdf",
+   "char": "ℎ"
+  },
+  {
+   "gid": 3036,
+   "hash": "b7a05c416d51",
+   "char": "𝑖"
+  },
+  {
+   "gid": 3037,
+   "hash": "f7c3cac0a579",
+   "char": "𝑗"
+  },
+  {
+   "gid": 3038,
+   "hash": "494dfc11c7f7",
+   "char": "𝑘"
+  },
+  {
+   "gid": 3039,
+   "hash": "b07a1c2b2fca",
+   "char": "𝑙"
+  },
+  {
+   "gid": 3040,
+   "hash": "e01d95a7542e",
+   "char": "𝑚"
+  },
+  {
+   "gid": 3041,
+   "hash": "ce7100040795",
+   "char": "𝑛"
+  },
+  {
+   "gid": 3042,
+   "hash": "5ccd50f424b4",
+   "char": "𝑜"
+  },
+  {
+   "gid": 3043,
+   "hash": "1db12dbed038",
+   "char": "𝑝"
+  },
+  {
+   "gid": 3044,
+   "hash": "a8d9a73a1599",
+   "char": "𝑞"
+  },
+  {
+   "gid": 3045,
+   "hash": "f438ef107b0e",
+   "char": "𝑟"
+  },
+  {
+   "gid": 3046,
+   "hash": "e557a3454e30",
+   "char": "𝑠"
+  },
+  {
+   "gid": 3047,
+   "hash": "5e01280d1ae5",
+   "char": "𝑡"
+  },
+  {
+   "gid": 3048,
+   "hash": "50c21d2faba3",
+   "char": "𝑢"
+  },
+  {
+   "gid": 3049,
+   "hash": "05179c26d404",
+   "char": "𝑣"
+  },
+  {
+   "gid": 3050,
+   "hash": "61d64bec7cdc",
+   "char": "𝑤"
+  },
+  {
+   "gid": 3051,
+   "hash": "8c79ee963625",
+   "char": "𝑥"
+  },
+  {
+   "gid": 3052,
+   "hash": "a704b193369a",
+   "char": "𝑦"
+  },
+  {
+   "gid": 3053,
+   "hash": "89d025cf11a7",
+   "char": "𝑧"
+  },
+  {
+   "gid": 3080,
+   "hash": "70567ebb9ec3",
+   "char": "𝛼"
+  },
+  {
+   "gid": 3081,
+   "hash": "60e6d7ca9670",
+   "char": "𝛽"
+  },
+  {
+   "gid": 3084,
+   "hash": "4374e823d08f",
+   "char": "𝜀"
+  },
+  {
+   "gid": 3087,
+   "hash": "1d7704d35080",
+   "char": "𝜃"
+  },
+  {
+   "gid": 3090,
+   "hash": "20005674f879",
+   "char": "𝜆"
+  },
+  {
+   "gid": 3091,
+   "hash": "065af0b576cd",
+   "char": "𝜇"
+  },
+  {
+   "gid": 3092,
+   "hash": "76a0b591649a",
+   "char": "𝜈"
+  },
+  {
+   "gid": 3093,
+   "hash": "6e5c7ef3aa2e",
+   "char": "𝜉"
+  },
+  {
+   "gid": 3095,
+   "hash": "30a6ced5efb9",
+   "char": "𝜋"
+  },
+  {
+   "gid": 3097,
+   "hash": "e142efdabded",
+   "char": "𝜎"
+  },
+  {
+   "gid": 3116,
+   "hash": "8558df3e0d30",
+   "char": "0"
+  },
+  {
+   "gid": 3117,
+   "hash": "6c43139566b6",
+   "char": "1"
+  },
+  {
+   "gid": 3118,
+   "hash": "66859e8b7d11",
+   "char": "2"
+  },
+  {
+   "gid": 3119,
+   "hash": "b596d8983bbc",
+   "char": "3"
+  },
+  {
+   "gid": 3120,
+   "hash": "3e61b214aee7",
+   "char": "4"
+  },
+  {
+   "gid": 3121,
+   "hash": "a0fded9661f8",
+   "char": "5"
+  },
+  {
+   "gid": 3246,
+   "hash": "979b6a726580",
+   "char": "∞"
+  },
+  {
+   "gid": 3276,
+   "hash": "5e89701fcde6",
+   "char": "𝑎"
+  },
+  {
+   "gid": 3278,
+   "hash": "79a616423220",
+   "char": "𝑐"
+  },
+  {
+   "gid": 3284,
+   "hash": "a56eb5b92b8f",
+   "char": "𝑖"
+  },
+  {
+   "gid": 3285,
+   "hash": "31c0a206a2e4",
+   "char": "𝑗"
+  },
+  {
+   "gid": 3286,
+   "hash": "1488404b7c87",
+   "char": "𝑘"
+  },
+  {
+   "gid": 3289,
+   "hash": "7e1706cd68ab",
+   "char": "𝑛"
+  },
+  {
+   "gid": 3291,
+   "hash": "2cc98b1ae561",
+   "char": "𝑝"
+  },
+  {
+   "gid": 3293,
+   "hash": "5f7430ea65ec",
+   "char": "𝑟"
+  },
+  {
+   "gid": 3294,
+   "hash": "2ee83efa41e4",
+   "char": "𝑠"
+  },
+  {
+   "gid": 3295,
+   "hash": "04eaba545e83",
+   "char": "𝑡"
+  },
+  {
+   "gid": 3299,
+   "hash": "0f1dc37e6512",
+   "char": "𝑥"
+  },
+  {
+   "gid": 3328,
+   "hash": "6dcef562a3b1",
+   "char": "𝛼"
+  },
+  {
+   "gid": 3329,
+   "hash": "3a048ba71523",
+   "char": "𝛽"
+  },
+  {
+   "gid": 3338,
+   "hash": "aa8349481707",
+   "char": "𝜆"
+  },
+  {
+   "gid": 3397,
+   "hash": "f8ee1ac369ce",
+   "char": "+"
+  },
+  {
+   "gid": 3398,
+   "hash": "f77e64d6e384",
+   "char": "−"
+  },
+  {
+   "gid": 3399,
+   "hash": "d8e2892055f9",
+   "char": "±"
+  },
+  {
+   "gid": 3400,
+   "hash": "2d8062d1e576",
+   "char": "×"
+  },
+  {
+   "gid": 3404,
+   "hash": "3a889db92a8f",
+   "char": "="
+  },
+  {
+   "gid": 3405,
+   "hash": "f0af19fd4007",
+   "char": "≠"
+  },
+  {
+   "gid": 3406,
+   "hash": "3a0fc883641d",
+   "char": "≈"
+  },
+  {
+   "gid": 3407,
+   "hash": "a35bfcbcbe39",
+   "char": "<"
+  },
+  {
+   "gid": 3408,
+   "hash": "51696bc75f30",
+   "char": ">"
+  },
+  {
+   "gid": 3409,
+   "hash": "6db7ea5d7643",
+   "char": "≤"
+  },
+  {
+   "gid": 3410,
+   "hash": "fd98f2d3569a",
+   "char": "≥"
+  },
+  {
+   "gid": 3419,
+   "hash": "c2a290151be6",
+   "char": "{"
+  },
+  {
+   "gid": 3420,
+   "hash": "c816db87556e",
+   "char": "{"
+  },
+  {
+   "gid": 3421,
+   "hash": "c83e6dec8874",
+   "char": "{"
+  },
+  {
+   "gid": 3422,
+   "hash": "107ac53d20f0",
+   "char": "{"
+  },
+  {
+   "gid": 3423,
+   "hash": "ffc342546ff6",
+   "char": "}"
+  },
+  {
+   "gid": 3424,
+   "hash": "0156caa9fca5",
+   "char": "}"
+  },
+  {
+   "gid": 3425,
+   "hash": "5fb157c7708f",
+   "char": "}"
+  },
+  {
+   "gid": 3427,
+   "hash": "fb7ca68d1921",
+   "char": "["
+  },
+  {
+   "gid": 3428,
+   "hash": "9ee206974d32",
+   "char": "["
+  },
+  {
+   "gid": 3429,
+   "hash": "047eeb4b3bb0",
+   "char": "["
+  },
+  {
+   "gid": 3430,
+   "hash": "890aa24a40f6",
+   "char": "["
+  },
+  {
+   "gid": 3431,
+   "hash": "dcdfd704afbe",
+   "char": "]"
+  },
+  {
+   "gid": 3432,
+   "hash": "a0d54324f9ed",
+   "char": "]"
+  },
+  {
+   "gid": 3433,
+   "hash": "6e1c4402ffca",
+   "char": "]"
+  },
+  {
+   "gid": 3434,
+   "hash": "42f8d0747b98",
+   "char": "]"
+  },
+  {
+   "gid": 3435,
+   "hash": "2a7a10b5ba16",
+   "char": "("
+  },
+  {
+   "gid": 3436,
+   "hash": "b1dbac40e87f",
+   "char": "("
+  },
+  {
+   "gid": 3437,
+   "hash": "05a642a9be1d",
+   "char": "("
+  },
+  {
+   "gid": 3438,
+   "hash": "64a6cdcf2f4e",
+   "char": "("
+  },
+  {
+   "gid": 3439,
+   "hash": "c06a704b4565",
+   "char": ")"
+  },
+  {
+   "gid": 3440,
+   "hash": "78e6f8bd631e",
+   "char": ")"
+  },
+  {
+   "gid": 3441,
+   "hash": "151766d28a7f",
+   "char": ")"
+  },
+  {
+   "gid": 3442,
+   "hash": "ee6638053469",
+   "char": ")"
+  },
+  {
+   "gid": 3493,
+   "hash": "ae18854c2f1a",
+   "char": "√"
+  },
+  {
+   "gid": 3495,
+   "hash": "f73392af0324",
+   "char": "√"
+  },
+  {
+   "gid": 3496,
+   "hash": "bc72738a1923",
+   "char": "√"
+  },
+  {
+   "gid": 3497,
+   "hash": "660b7151966b",
+   "char": "√"
+  },
+  {
+   "gid": 3506,
+   "hash": "f0be40b13b03",
+   "char": "∫"
+  },
+  {
+   "gid": 3533,
+   "hash": "d86bd3a4bfda",
+   "char": "∑"
+  },
+  {
+   "gid": 3537,
+   "hash": "c6d1be1ff91b",
+   "char": "∏"
+  },
+  {
+   "gid": 3627,
+   "hash": "6344973d471b",
+   "char": "|"
+  },
+  {
+   "gid": 3628,
+   "hash": "cc20fb171266",
+   "char": "|"
+  },
+  {
+   "gid": 3629,
+   "hash": "1188c7ae0009",
+   "char": "|"
+  },
+  {
+   "gid": 4593,
+   "hash": "48aad0888f81",
+   "char": "′"
+  },
+  {
+   "gid": 4595,
+   "hash": "886ffad70509",
+   "char": "″"
+  },
+  {
+   "gid": 4666,
+   "hash": "50325fa49913",
+   "char": "("
+  },
+  {
+   "gid": 4667,
+   "hash": "84e34193d82e",
+   "char": ")"
+  },
+  {
+   "gid": 4668,
+   "hash": "70ca014148d9",
+   "char": "{"
+  },
+  {
+   "gid": 4669,
+   "hash": "860b0e711536",
+   "char": "}"
+  },
+  {
+   "gid": 4670,
+   "hash": "70c5be4e11ea",
+   "char": "["
+  },
+  {
+   "gid": 4671,
+   "hash": "5bc82d901b69",
+   "char": "]"
+  },
+  {
+   "gid": 4672,
+   "hash": "9cb4f082c359",
+   "char": "("
+  },
+  {
+   "gid": 4673,
+   "hash": "ded73ecaad07",
+   "char": ")"
+  },
+  {
+   "gid": 4674,
+   "hash": "e68f455ad7ef",
+   "char": "["
+  },
+  {
+   "gid": 4675,
+   "hash": "603fa12551d9",
+   "char": "]"
+  },
+  {
+   "gid": 4676,
+   "hash": "1f04970f4fc5",
+   "char": "{"
+  },
+  {
+   "gid": 4677,
+   "hash": "c0a98019ad45",
+   "char": "}"
+  },
+  {
+   "gid": 4678,
+   "hash": "11375e8456ac",
+   "char": "("
+  },
+  {
+   "gid": 4679,
+   "hash": "e11c67faef59",
+   "char": ")"
+  },
+  {
+   "gid": 4680,
+   "hash": "e5aeca9ae040",
+   "char": "["
+  },
+  {
+   "gid": 4681,
+   "hash": "4289f822f0a5",
+   "char": "]"
+  },
+  {
+   "gid": 4682,
+   "hash": "6814fbc5d8cd",
+   "char": "{"
+  },
+  {
+   "gid": 4683,
+   "hash": "67e2c57b6e71",
+   "char": "}"
+  },
+  {
+   "gid": 4684,
+   "hash": "7b5011a09cc1",
+   "char": "("
+  },
+  {
+   "gid": 4685,
+   "hash": "c9d467fa833a",
+   "char": ")"
+  },
+  {
+   "gid": 4686,
+   "hash": "578d9cbde522",
+   "char": "["
+  },
+  {
+   "gid": 4687,
+   "hash": "b0c45a59e1dd",
+   "char": "]"
+  },
+  {
+   "gid": 4688,
+   "hash": "f7b86c7fe26e",
+   "char": "{"
+  },
+  {
+   "gid": 4689,
+   "hash": "59d4818904e5",
+   "char": "}"
+  },
+  {
+   "gid": 4698,
+   "hash": "bc191c35d20b",
+   "char": "|"
+  },
+  {
+   "gid": 4708,
+   "hash": "96592acfd8b1",
+   "char": "|"
+  },
+  {
+   "gid": 4709,
+   "hash": "fcaeffce180e",
+   "char": "‖"
+  },
+  {
+   "gid": 4718,
+   "hash": "1d1ba2768199",
+   "char": "|"
+  },
+  {
+   "gid": 4720,
+   "hash": "b20a9736c2a9",
+   "char": "|"
+  },
+  {
+   "gid": 4721,
+   "hash": "a3b37ea8d645",
+   "char": "‖"
+  }
+ ]
+}

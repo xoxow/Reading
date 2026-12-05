@@ -38,4 +38,5 @@
 
 - `app/` — 안드로이드 앱 (Kotlin, Jetpack Compose)
 - `.github/workflows/build.yml` — APK 빌드와 `latest` 릴리스 게시
+- `tools/pdffix/` — 책 PDF의 깨진 글자층(ToUnicode) 진단·보정. 앱에 넣기 전에 돌린다
 - PDF 분석: [MuPDF](https://mupdf.com/) (`com.artifex.mupdf:fitz`, AGPL)

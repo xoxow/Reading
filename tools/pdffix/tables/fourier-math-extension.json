@@ -1,0 +1,23 @@
+{
+ "font": "Fourier-Math-Extension",
+ "kind": "glyphname",
+ "note": "TeX(fourier 패키지) 수식 확장 글꼴. 비표준 글리프 이름에 ToUnicode가 없어 MuPDF가 사용 영역(PUA) 문자를 낸다. 큰 괄호를 위·가운데·아래 조각으로 쌓는 글리프는 유니코드의 괄호 조각 문자(⎛⎜⎝ 등)로 옮긴다.",
+ "rules": {
+  "parenlefttp": "⎛", "parenleftex": "⎜", "parenleftbt": "⎝",
+  "parenrighttp": "⎞", "parenrightex": "⎟", "parenrightbt": "⎠",
+  "bracketlefttp": "⎡", "bracketleftex": "⎢", "bracketleftbt": "⎣",
+  "bracketrighttp": "⎤", "bracketrightex": "⎥", "bracketrightbt": "⎦",
+  "bracelefttp": "⎧", "braceleftmid": "⎨", "braceleftbt": "⎩",
+  "bracerighttp": "⎫", "bracerightmid": "⎬", "bracerightbt": "⎭",
+  "braceex": "⎪",
+  "bracehtipdown": "⏞", "bracehtipup": "⏟",
+  "parenleft": "(", "parenright": ")",
+  "bracketleft": "[", "bracketright": "]",
+  "braceleft": "{", "braceright": "}",
+  "summation": "∑", "product": "∏", "coproduct": "∐",
+  "integral": "∫", "contourintegral": "∮",
+  "union": "⋃", "intersection": "⋂",
+  "radical": "√",
+  "vextend": "|"
+ }
+}

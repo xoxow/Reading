@@ -1,0 +1,72 @@
+{
+ "font": "ArialMT",
+ "kind": "glyph",
+ "note": "Word PDF의 Arial 작은 대문자(small caps) 변형 글리프와 일부 기본 글리프.",
+ "glyphs": [
+  {
+   "gid": 3465,
+   "hash": "e42419452393",
+   "char": "A"
+  },
+  {
+   "gid": 3469,
+   "hash": "0032de13ded2",
+   "char": "E"
+  },
+  {
+   "gid": 3476,
+   "hash": "ea8e2439b28a",
+   "char": "L"
+  },
+  {
+   "gid": 3477,
+   "hash": "bee457c4cef0",
+   "char": "M"
+  },
+  {
+   "gid": 3478,
+   "hash": "99c447388213",
+   "char": "N"
+  },
+  {
+   "gid": 3479,
+   "hash": "97cb37c1e4f7",
+   "char": "O"
+  },
+  {
+   "gid": 3480,
+   "hash": "328b1ae0d537",
+   "char": "P"
+  },
+  {
+   "gid": 3482,
+   "hash": "90e3d0defc8e",
+   "char": "R"
+  },
+  {
+   "gid": 3483,
+   "hash": "bd9559b79a0f",
+   "char": "S"
+  },
+  {
+   "gid": 3489,
+   "hash": "7f414140568e",
+   "char": "Y"
+  },
+  {
+   "gid": 3490,
+   "hash": "b1383fbb902d",
+   "char": "Z"
+  },
+  {
+   "gid": 10,
+   "hash": "e263e03ea7ac",
+   "char": "'"
+  },
+  {
+   "gid": 39,
+   "hash": "558e84e86f6e",
+   "char": "D"
+  }
+ ]
+}
