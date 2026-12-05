@@ -45,12 +45,20 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk reading.apk
           ls -lh reading.apk
 
       - name: Show MuPDF version used
         run: ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath | grep -i mupdf || true
+
+      - name: Unit test report
+        if: always()
+        run: |
+          for f in app/build/test-results/testReleaseUnitTest/*.xml; do
+            [ -f "$f" ] && grep -oE 'tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f" | head -1
+            grep -A3 '<failure' "$f" || true
+          done
 
       - uses: actions/upload-artifact@v5
         with:

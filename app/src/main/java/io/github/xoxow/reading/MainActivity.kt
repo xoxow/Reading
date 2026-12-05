@@ -1,44 +1,88 @@
 package io.github.xoxow.reading
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.util.LruCache
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.artifex.mupdf.fitz.Document
-import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.unit.sp
+import io.github.xoxow.reading.pdf.PdfSession
+import io.github.xoxow.reading.reflow.Assembler
+import io.github.xoxow.reading.reflow.Block
+import io.github.xoxow.reading.reflow.Figure
+import io.github.xoxow.reading.reflow.Heading
+import io.github.xoxow.reading.reflow.PageInput
+import io.github.xoxow.reading.reflow.PageMarker
+import io.github.xoxow.reading.reflow.PageReflow
+import io.github.xoxow.reading.reflow.PageResult
+import io.github.xoxow.reading.reflow.Paragraph
+import io.github.xoxow.reading.reflow.RunningElements
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.Executors
 
-/**
- * M0 확인용 화면.
- * - 앱이 설치되어 열리는지(빌드·서명 확인)
- * - MuPDF 네이티브 라이브러리가 폰에서 실제로 동작하는지(PDF 열기 → 쪽수와 첫 쪽 글자 추출)
- */
+/** MuPDF 전용 스레드. 문서 하나를 여러 스레드가 동시에 만지지 않게 한다. */
+val MuPdfThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+
+/** 그림 조각 캐시(최대 약 64MB). */
+private val figureCache = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +90,7 @@ class MainActivity : ComponentActivity() {
             val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    M0Screen()
+                    ReaderScreen()
                 }
             }
         }
@@ -54,87 +98,237 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun M0Screen() {
+private fun ReaderScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var result by remember { mutableStateOf("PDF를 골라 MuPDF가 동작하는지 확인하세요.") }
+
+    var session by remember { mutableStateOf<PdfSession?>(null) }
+    var fileName by remember { mutableStateOf("") }
+    var startText by remember { mutableStateOf("1") }
+    var countText by remember { mutableStateOf("20") }
+    var status by remember { mutableStateOf("PDF를 열고 변환할 쪽 범위를 정하세요.") }
+    var busy by remember { mutableStateOf(false) }
+    var blocks by remember { mutableStateOf<List<Block>>(emptyList()) }
+    var removedByPage by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+    var showDiag by remember { mutableStateOf(false) }
+    var showControls by remember { mutableStateOf(true) }
+    var fontSize by remember { mutableStateOf(19f) }
+    val errors = remember { mutableStateMapOf<Int, Int>() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        result = "분석 중…"
+        busy = true
+        status = "여는 중…"
         scope.launch {
-            result = withContext(Dispatchers.IO) {
+            val old = session
+            session = null
+            blocks = emptyList()
+            errors.clear()
+            figureCache.evictAll()
+            val opened = withContext(MuPdfThread) {
                 runCatching {
-                    val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    inspectPdf(bytes)
-                }.getOrElse { e -> "오류: ${e::class.simpleName}: ${e.message}" }
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Text("원서 리더", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "버전 ${BuildConfigInfo.versionName(context)} · M0",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = { picker.launch(arrayOf("application/pdf")) }) {
-            Text("PDF 열어 보기")
-        }
-        Spacer(Modifier.height(24.dp))
-        Text(result, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-/** MuPDF로 PDF를 열어 쪽수, 첫 쪽의 글자 수와 앞부분을 돌려준다. */
-private fun inspectPdf(bytes: ByteArray): String {
-    val doc = Document.openDocument(bytes, "application/pdf")
-    try {
-        val pageCount = doc.countPages()
-        val page = doc.loadPage(0)
-        val text = StringBuilder()
-        var blockCount = 0
-        try {
-            val stext = page.toStructuredText()
-            val blocks = stext.blocks
-            blockCount = blocks.size
-            for (block in blocks) {
-                for (line in block.lines) {
-                    for (ch in line.chars) text.appendCodePoint(ch.c)
-                    text.append('\n')
+                    old?.close()
+                    val file = File(context.cacheDir, "book.pdf")
+                    context.contentResolver.openInputStream(uri)!!.use { input ->
+                        file.outputStream().use { input.copyTo(it) }
+                    }
+                    PdfSession(file.path)
                 }
-                text.append('\n')
             }
-            stext.destroy()
-        } finally {
-            page.destroy()
+            opened.onSuccess {
+                session = it
+                fileName = displayName(context, uri)
+                status = "$fileName · ${it.pageCount}쪽. 범위를 정하고 [변환]을 누르세요."
+            }.onFailure { status = "열기 실패: ${it.message}" }
+            busy = false
         }
-        val hasText = text.isNotBlank()
-        return buildString {
-            appendLine("MuPDF 동작 확인 ✓")
-            appendLine("쪽수: ${pageCount}")
-            appendLine("첫 쪽 글자 블록: ${blockCount}개, 글자 ${text.length}자")
-            appendLine(
-                if (hasText) "텍스트 레이어 있음 ✓" else "텍스트 레이어 없음 (OCR 안 된 스캔본일 수 있음)"
-            )
-            if (hasText) {
-                appendLine()
-                appendLine("── 첫 쪽 앞부분 ──")
-                append(text.take(1500))
+    }
+
+    fun convert() {
+        val s = session ?: return
+        val start = (startText.toIntOrNull() ?: 1).coerceIn(1, s.pageCount)
+        val count = (countText.toIntOrNull() ?: 20).coerceIn(1, 60)
+        val range = (start - 1) until minOf(s.pageCount, start - 1 + count)
+        busy = true
+        errors.clear()
+        figureCache.evictAll()
+        scope.launch {
+            val result = withContext(MuPdfThread) {
+                runCatching {
+                    val inputs = mutableListOf<PageInput>()
+                    for ((n, i) in range.withIndex()) {
+                        withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            status = "분석 중 ${n + 1}/${range.count()}"
+                        }
+                        inputs += s.extract(i)
+                    }
+                    // 반복 요소(머리말·쪽번호)는 변환할 쪽들 전체를 보고 판단한다
+                    val running = RunningElements.learn(inputs)
+                    val pages: List<PageResult> = inputs.map { PageReflow.reflow(it, running) }
+                    pages
+                }
+            }
+            result.onSuccess { pages ->
+                blocks = Assembler.assemble(pages)
+                removedByPage = pages.associate { r -> r.index to r.removed.map { it.text } }
+                val nFig = pages.sumOf { r -> r.blocks.count { it is Figure } }
+                val nRemoved = pages.sumOf { it.removed.size }
+                status = "${range.first + 1}~${range.last + 1}쪽 변환 · 그림 ${nFig}개 · 버린 줄 ${nRemoved}개"
+                showControls = false
+            }.onFailure { status = "변환 실패: ${it::class.simpleName}: ${it.message}" }
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // ── 상단 조작부 ──
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (fileName.isEmpty()) "원서 리더 · M1" else fileName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { fontSize = (fontSize - 1f).coerceAtLeast(14f) }) { Text("가−") }
+                TextButton(onClick = { fontSize = (fontSize + 1f).coerceAtMost(30f) }) { Text("가+") }
+                TextButton(onClick = { showControls = !showControls }) { Text(if (showControls) "접기" else "설정") }
+            }
+            if (showControls) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(enabled = !busy, onClick = { picker.launch(arrayOf("application/pdf")) }) { Text("PDF 열기") }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedTextField(
+                        value = startText, onValueChange = { startText = it.filter(Char::isDigit) },
+                        label = { Text("시작 쪽") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.width(84.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedTextField(
+                        value = countText, onValueChange = { countText = it.filter(Char::isDigit) },
+                        label = { Text("쪽 수") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.width(72.dp),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(enabled = !busy && session != null, onClick = { convert() }) { Text("변환") }
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(selected = showDiag, onClick = { showDiag = !showDiag }, label = { Text("진단 보기") })
+                }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            if (blocks.isNotEmpty()) {
+                val pagesShown = blocks.count { it is PageMarker }
+                val total = errors.values.sum()
+                Text(
+                    "기록한 오류 ${total}개 / ${pagesShown}쪽 = 쪽당 " +
+                        String.format(Locale.US, "%.2f", total.toFloat() / maxOf(pagesShown, 1)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
-    } finally {
-        doc.destroy()
+        HorizontalDivider()
+
+        // ── 본문 ──
+        val s = session
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(blocks) { _, block ->
+                when (block) {
+                    is PageMarker -> PageMarkerRow(
+                        page = block.page,
+                        errors = errors[block.page] ?: 0,
+                        onError = { d -> errors[block.page] = ((errors[block.page] ?: 0) + d).coerceAtLeast(0) },
+                        removed = if (showDiag) removedByPage[block.page].orEmpty() else emptyList(),
+                    )
+                    is Heading -> Text(
+                        block.text,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+                            fontSize = (fontSize + 3).sp, lineHeight = ((fontSize + 3) * 1.4f).sp,
+                        ),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
+                    )
+                    is Paragraph -> Text(
+                        block.text,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = fontSize.sp, lineHeight = (fontSize * 1.6f).sp,
+                        ),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 7.dp),
+                    )
+                    is Figure -> if (s != null) FigureView(s, block, showDiag)
+                }
+            }
+            item { Spacer(Modifier.height(80.dp)) }
+        }
     }
 }
 
-private object BuildConfigInfo {
-    fun versionName(context: android.content.Context): String =
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+@Composable
+private fun PageMarkerRow(page: Int, errors: Int, onError: (Int) -> Unit, removed: List<String>) {
+    val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("— 원본 ${page + 1}쪽 —", style = MaterialTheme.typography.labelSmall, color = faint)
+            Spacer(Modifier.weight(1f))
+            Text("오류 $errors", style = MaterialTheme.typography.labelSmall, color = faint)
+            TextButton(onClick = { onError(-1) }) { Text("−", color = faint) }
+            TextButton(onClick = { onError(+1) }) { Text("+", color = faint) }
+        }
+        for (r in removed) {
+            Text(
+                "버림: $r",
+                style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
+                color = faint,
+            )
+        }
+    }
 }
+
+@Composable
+private fun FigureView(session: PdfSession, fig: Figure, showDiag: Boolean) {
+    // 책에서 본문 폭 대비 그림 폭 비율을 화면에서도 유지한다
+    val fraction = (fig.box.width / fig.bodyWidth).coerceIn(0.2f, 1f)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val widthPx = with(LocalDensity.current) { (maxWidth * fraction).toPx() }.toInt().coerceAtLeast(1)
+        val key = "${fig.page}:${fig.box}:$widthPx"
+        val bmp by produceState<Bitmap?>(figureCache.get(key), key) {
+            if (value == null) {
+                value = withContext(MuPdfThread) {
+                    runCatching { session.renderCrop(fig.page, fig.box, widthPx) }.getOrNull()
+                }?.also { figureCache.put(key, it) }
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val b = bmp
+            if (b != null) {
+                Image(
+                    bitmap = b.asImageBitmap(),
+                    contentDescription = "원본 ${fig.page + 1}쪽 그림",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth(fraction),
+                )
+            } else {
+                Box(Modifier.fillMaxWidth(fraction).height(60.dp))
+            }
+            if (showDiag) {
+                Text(
+                    "그림 영역 ${fig.box.x0.toInt()},${fig.box.y0.toInt()} – ${fig.box.x1.toInt()},${fig.box.y1.toInt()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                )
+            }
+        }
+    }
+}
+
+private fun displayName(context: Context, uri: Uri): String =
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    } ?: "book.pdf"

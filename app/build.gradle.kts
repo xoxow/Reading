@@ -18,7 +18,7 @@ android {
         targetSdk = 35
         // 빌드 번호가 늘 커져야 기존 앱 위에 업데이트 설치가 된다
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.0.${versionCode}-m0"
+        versionName = "0.1.${versionCode}-m1"
         ndk {
             // 대부분의 최신 폰. 앱 크기를 줄이기 위해 64비트 ARM만 포함한다
             abiFilters += listOf("arm64-v8a")
@@ -69,4 +69,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
