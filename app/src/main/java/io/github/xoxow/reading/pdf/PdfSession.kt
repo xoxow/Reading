@@ -75,7 +75,46 @@ class PdfSession(path: String) : Closeable {
             }
             val w = b.x1 - b.x0
             val h = b.y1 - b.y0
-            return PageInput(index, w, h, lines, renderInk(page, ox, oy, w, h))
+            return PageInput(index, w, h, lines, renderInk(page, ox, oy, w, h), graphics(page, ox, oy))
+        } finally {
+            page.destroy()
+        }
+    }
+
+    /** 쪽 본문에 그려진 선·면·이미지의 상자(주석·링크 상자는 빼고). 실패하면 빈 목록: 잉크 지도만으로도 동작한다. */
+    private fun graphics(page: Page, ox: Float, oy: Float): List<Box> {
+        val dev = GraphicsDevice(ox, oy)
+        return try {
+            page.runPageContents(dev, Matrix(), null as Cookie?)
+            dev.close()
+            dev.boxes
+        } catch (e: RuntimeException) {
+            emptyList()
+        } finally {
+            dev.destroy()
+        }
+    }
+
+    /** 원본 쪽 전체를 widthPx 폭으로 그린다([원본] 보기용). */
+    fun renderPage(index: Int, widthPx: Int): Bitmap {
+        val page = doc.loadPage(index)
+        try {
+            val b = page.bounds
+            val scale = widthPx / max(b.x1 - b.x0, 1f)
+            val bw = max(1, widthPx)
+            val bh = max(1, ((b.y1 - b.y0) * scale).roundToInt())
+            return draw(page, scale, b.x0 * scale, b.y0 * scale, bw, bh)
+        } finally {
+            page.destroy()
+        }
+    }
+
+    /** 쪽 크기(포인트). */
+    fun pageSize(index: Int): Pair<Float, Float> {
+        val page = doc.loadPage(index)
+        try {
+            val b = page.bounds
+            return (b.x1 - b.x0) to (b.y1 - b.y0)
         } finally {
             page.destroy()
         }
