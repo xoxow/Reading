@@ -1,7 +1,11 @@
-# pdffix — PDF 글자층 보정
+# pdffix — PDF 글자층 보정 (PC용)
 
-책을 앱에 넣기 전에 PDF의 글자층을 고쳐, 어떤 책이든 앱(MuPDF)이 올바른 글자를 받게 한다.
-쪽의 겉모양은 바꾸지 않고 "글리프 → 유니코드" 표(ToUnicode)만 고친다.
+PDF의 "글리프 → 유니코드" 표(ToUnicode)만 고쳐, 어떤 책이든 MuPDF가 올바른 글자를 받게 한다.
+쪽의 겉모양은 바꾸지 않는다.
+
+**앱도 책을 열 때 같은 보정을 자동으로 한다** (`app/.../fix/GlyphFix.kt`, `pdf/PdfFixer.kt`).
+이 도구는 PC에서 책을 진단하거나, 표에 없는 글리프를 그림으로 뽑아 보정표를 늘릴 때 쓴다.
+보정표는 앱과 같은 파일(`app/src/main/assets/glyph-tables/`)을 쓴다.
 
 ## 왜 깨지나
 
@@ -30,20 +34,23 @@ python3 tools/pdffix/pdffix.py sheet 책.pdf 작업폴더
 ```
 
 표가 모르는 글리프를 번호와 함께 그린 그림(`.png`)과 빈칸 표(`.json`)가 나온다.
-그림을 보고 `char`를 채워 `tables/`의 해당 글꼴 표에 합친다.
+그림을 보고 `char`를 채워 `app/src/main/assets/glyph-tables/`의 해당 글꼴 표에 합친다.
+앱을 다시 빌드하면 앱도 새 표를 쓰고, 이미 연 책도 다시 열 때 새로 보정한다.
 
 표는 글리프 번호가 아니라 **글리프 윤곽선의 지문(hash)** 으로 찾는다. 그래서 같은 글꼴이면
 다른 책(다른 부분집합)에서도 그대로 맞고, 버전이 달라 모양이 다른 글리프에는 잘못 적용되지 않는다.
+지문은 점 좌표·윤곽 끝점·곡선 위 여부를 풀어 만든 문자열의 SHA-1이다. Python(`glyph_hash`)과
+Kotlin(`TrueTypeGlyphs.hash`)이 같은 값을 내야 하며, `GlyphFixTest`가 합성 글꼴로 이를 확인한다.
 
 ## 표
 
-- `tables/cambria-math.json` — Word의 Cambria Math 변형 글리프 184개
-- `tables/arial.json` — Word의 Arial 작은 대문자 등
-- `tables/fourier-math-extension.json` — fourier 수식 확장 글꼴 (글리프 이름 규칙)
+- `cambria-math.json` — Word의 Cambria Math 변형 글리프 184개
+- `arial.json` — Word의 Arial 작은 대문자 등
+- `fourier-math-extension.json` — fourier 수식 확장 글꼴 (글리프 이름 규칙)
 
 ## 확인한 책
 
 | 책 | 만든 곳 | 보정 전 깨진 글자 | 보정 후 |
 | --- | --- | --- | --- |
-| A First Course in Probability 10판 | Word → iOS 인쇄 | 70,918 (749쪽) | 0 |
+| A First Course in Probability 10판 | Word → iOS 인쇄 | 70,918 (785쪽) | 0 |
 | Book of Proof (Hammack) | pdfTeX | 101 (6쪽) | 0 |

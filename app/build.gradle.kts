@@ -71,4 +71,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
+    // 안드로이드에 들어 있는 org.json을 JVM 단위 테스트에서도 쓰기 위해
+    testImplementation("org.json:json:20240303")
 }

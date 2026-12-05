@@ -25,10 +25,10 @@ from pathlib import Path
 
 import pymupdf
 from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 
-TABLES = Path(__file__).parent / "tables"
+# 앱과 같은 보정표를 쓴다 (앱은 책을 열 때 같은 보정을 한다: fix/GlyphFix.kt)
+TABLES = Path(__file__).resolve().parents[2] / "app/src/main/assets/glyph-tables"
 
 
 # ---------- ToUnicode CMap 읽기·쓰기 ----------
@@ -82,11 +82,31 @@ def strip_subset(name):
     return name.split("+", 1)[1] if re.match(r"^[A-Z]{6}\+", name) else name
 
 
-def glyph_hash(glyphset, name):
-    """글리프 윤곽선의 지문. 같은 글꼴의 다른 부분집합(subset)에서도 같은 값이 나온다."""
-    pen = DecomposingRecordingPen(glyphset)
-    glyphset[name].draw(pen)
-    return hashlib.sha1(repr(pen.value).encode()).hexdigest()[:12]
+def _sha(s):
+    return hashlib.sha1(s.encode("ascii")).hexdigest()[:16]
+
+
+def glyph_hash(glyf, name, depth=0):
+    """글리프 모양의 지문. 점 좌표를 풀어서 만든 정규 문자열의 해시라서, 같은 글꼴이면
+    다른 부분집합에서도 같은 값이 나온다. 앱의 fix/TrueTypeGlyphs.kt와 같은 규칙이어야 한다."""
+    g = glyf[name]
+    if depth > 8 or g.numberOfContours == 0:
+        return None
+    if g.numberOfContours > 0:
+        xs = [str(int(x)) for x, _ in g.coordinates]
+        ys = [str(int(y)) for _, y in g.coordinates]
+        on = "".join("1" if f & 1 else "0" for f in g.flags)
+        ends = ",".join(map(str, g.endPtsOfContours))
+        return _sha(f"S:{ends}:{on}:{','.join(xs)}:{','.join(ys)}")
+    parts = []
+    for c in g.components:
+        xy = hasattr(c, "x")  # fontTools는 읽은 뒤 ARGS_ARE_XY_VALUES 플래그를 지운다
+        a1, a2 = (c.x, c.y) if xy else (c.firstPt, c.secondPt)
+        t = getattr(c, "transform", [[1, 0], [0, 1]])
+        ti = [round(v * 16384) for v in (t[0][0], t[0][1], t[1][0], t[1][1])]
+        ch = glyph_hash(glyf, c.glyphName, depth + 1) or "-"
+        parts.append(f"{ch},{1 if xy else 0},{a1},{a2},{','.join(map(str, ti))}")
+    return _sha("C:" + ";".join(parts))
 
 
 class FontInfo:
@@ -128,7 +148,7 @@ class FontInfo:
         return [g for g, n in enumerate(order) if g and glyf[n].numberOfContours != 0]
 
     def gid_hash(self, gid):
-        return glyph_hash(self.tt.getGlyphSet(), self.tt.getGlyphOrder()[gid])
+        return glyph_hash(self.tt["glyf"], self.tt.getGlyphOrder()[gid])
 
 
 def fonts(doc):
@@ -173,7 +193,7 @@ def additions(f, tables):
                 add[g] = ch
             else:
                 unknown.append(g)
-    elif f.t1_encoding and not f.tounicode:
+    elif f.t1_encoding and f.tu_xref is None:
         rules = {k: v for t in ts if t["kind"] == "glyphname" for k, v in t["rules"].items()}
         for code, name in f.t1_encoding.items():
             ch = glyphname_char(rules, name)

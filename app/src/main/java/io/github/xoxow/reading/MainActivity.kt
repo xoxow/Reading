@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import io.github.xoxow.reading.pdf.BookImport
 import io.github.xoxow.reading.pdf.PdfSession
 import io.github.xoxow.reading.reflow.Assembler
 import io.github.xoxow.reading.reflow.Block
@@ -131,6 +132,7 @@ private fun ReaderScreen() {
             blocks = emptyList()
             errors.clear()
             figureCache.evictAll()
+            val name = displayName(context, uri)
             val opened = withContext(MuPdfThread) {
                 runCatching {
                     old?.close()
@@ -138,13 +140,16 @@ private fun ReaderScreen() {
                     context.contentResolver.openInputStream(uri)!!.use { input ->
                         file.outputStream().use { input.copyTo(it) }
                     }
-                    PdfSession(file.path)
+                    withContext(kotlinx.coroutines.Dispatchers.Main) { status = "글자층 검사 중…" }
+                    // 깨진 글자층(ToUnicode)을 고친 사본이 있으면 그것을 연다
+                    val prepared = BookImport.prepare(context, file, name)
+                    PdfSession(prepared.path) to prepared.note
                 }
             }
-            opened.onSuccess {
-                session = it
-                fileName = displayName(context, uri)
-                status = "$fileName · ${it.pageCount}쪽. 범위를 정하고 [변환]을 누르세요."
+            opened.onSuccess { (s, note) ->
+                session = s
+                fileName = name
+                status = "$fileName · ${s.pageCount}쪽." + (note?.let { " $it." } ?: "") + " 범위를 정하고 [변환]을 누르세요."
             }.onFailure { status = "열기 실패: ${it.message}" }
             busy = false
         }

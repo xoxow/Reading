@@ -38,5 +38,7 @@
 
 - `app/` — 안드로이드 앱 (Kotlin, Jetpack Compose)
 - `.github/workflows/build.yml` — APK 빌드와 `latest` 릴리스 게시
-- `tools/pdffix/` — 책 PDF의 깨진 글자층(ToUnicode) 진단·보정. 앱에 넣기 전에 돌린다
+- `app/.../fix/`, `pdf/PdfFixer.kt` — 책을 처음 열 때 깨진 글자층(ToUnicode)을 고친 사본을 만든다
+- `app/src/main/assets/glyph-tables/` — 글리프 보정표 (앱과 PC 도구가 함께 씀)
+- `tools/pdffix/` — 같은 보정의 PC 도구: 진단, 표에 없는 글리프 그림 뽑기
 - PDF 분석: [MuPDF](https://mupdf.com/) (`com.artifex.mupdf:fitz`, AGPL)
