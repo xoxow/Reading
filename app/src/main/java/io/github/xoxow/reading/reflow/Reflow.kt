@@ -44,7 +44,9 @@ object InlineClusters {
     fun find(lines: List<Line>, main: Line): List<Cluster> {
         val h = main.size
         val band = main.box
-        fun tall(l: Line) = l !== main && (l.box.y0 < band.y0 - 0.3f * h || l.box.y1 > band.y1 + 0.3f * h)
+        // 그림 자리표시 조각(문장 속 작은 그림)은 높이와 상관없이 그림 조각이다
+        fun tall(l: Line) = l !== main &&
+            (l.text == INLINE_MARK.toString() || l.box.y0 < band.y0 - 0.3f * h || l.box.y1 > band.y1 + 0.3f * h)
         val seeds = lines.filter(::tall)
         if (seeds.isEmpty()) return emptyList()
         // 가로로 겹치거나 맞닿은 키 큰 조각끼리 묶는다
@@ -289,6 +291,28 @@ object Columns {
     }
 }
 
+/**
+ * 글꼴 정보 탓에 부푼 줄 상자를 바로잡는다.
+ * TeX 글꼴의 중괄호처럼 글리프는 보통 크기인데 상자만 위아래로 큰 경우가 있다. 그대로 두면
+ * "키 큰 수식"으로 오인해 윗줄 글자까지 잘라 넣는다. 진짜 큰 수식(이항계수)이 있으면 책은 줄 간격을
+ * 벌리므로, 부푼 상자가 기준선이 다른 문장 줄과 겹친다면 그 높이는 잉크가 아니라 글꼴 수치다.
+ */
+object LineBoxes {
+    fun deflate(lines: List<Line>): List<Line> {
+        val prose = lines.filter { MathText.proseWords(it.text) >= 3 }
+        return lines.map { l ->
+            if (l.box.height <= 1.4f * l.size) return@map l
+            val collides = prose.any { m ->
+                m !== l && abs(m.baseline - l.baseline) > 0.6f * l.size &&
+                    min(m.box.x1, l.box.x1) - max(m.box.x0, l.box.x0) > 0f && m.box.vOverlap(l.box) > 0f
+            }
+            if (!collides) return@map l
+            val b = l.box
+            l.copy(box = Box(b.x0, max(b.y0, l.baseline - l.size), b.x1, min(b.y1, l.baseline + 0.35f * l.size)))
+        }
+    }
+}
+
 /** 한 쪽을 블록 목록으로 바꾼다. */
 object PageReflow {
 
@@ -303,7 +327,21 @@ object PageReflow {
 
     fun reflow(page: PageInput, running: RunningElements): PageResult {
         val removed = page.lines.filter { running.isRunning(page, it) }
-        val body = page.lines.filter { l -> removed.none { it === l } }
+        val kept = LineBoxes.deflate(page.lines.filter { l -> removed.none { it === l } })
+
+        // 선·면·이미지로 그린 그림과 표: 그 안의 라벨 줄은 글 흐름에서 빼고 그림에 넣는다
+        val lineH = median(
+            kept.filter { it.text.length >= 15 && !MathText.isMathRow(it.text) }.ifEmpty { kept }.map { it.size }
+        ).coerceAtLeast(1f)
+        val found = FigureRegions.find(page, kept, lineH)
+        val regions = found.filter { !it.inline }
+        val inRegion = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Line, Boolean>())
+        regions.forEach { inRegion.addAll(it.lines) }
+        // 문장 속 작은 그림: 그 자리에 키 큰 자리표시 조각을 두면 문장 속 수식 그림과 같은 길로 그림 조각이 된다
+        val inlineMarks = found.filter { it.inline }.map { r ->
+            Line(r.box, INLINE_MARK.toString(), r.box.y1 - 0.2f * r.box.height, lineH)
+        }
+        val body = kept.filter { it !in inRegion } + inlineMarks
         val streams = Columns.split(body).map { Rows.group(it) }.filter { it.isNotEmpty() }
 
         // 위·아래 경계: 버린 머리말/꼬리말 바깥은 보지 않는다
@@ -315,8 +353,11 @@ object PageReflow {
         val allRows = streams.flatten()
         if (allRows.isEmpty()) {
             // 글자가 없는 쪽: 잉크가 있으면 쪽 전체를 그림으로
-            val fig = page.ink?.inkBounds(Box(0f, top, page.width, bottom))
-            val blocks = if (fig != null) listOf(Figure(page.index, fig, page.width * 0.8f)) else emptyList()
+            val blocks: List<Block> = if (regions.isNotEmpty()) {
+                regions.map { Figure(page.index, it.box, page.width * 0.8f, it.text) }
+            } else {
+                listOfNotNull(page.ink?.inkBounds(Box(0f, top, page.width, bottom))?.let { Figure(page.index, it, page.width * 0.8f) })
+            }
             return PageResult(page.index, blocks, removed)
         }
 
@@ -331,12 +372,21 @@ object PageReflow {
         val blocks = mutableListOf<Block>()
         val figures = mutableListOf<Figure>()
 
-        fun addFigure(box: Box, colW: Float): Boolean {
+        fun addFigure(box: Box, colW: Float, text: String = ""): Boolean {
             if (figures.any { overlapRatio(it.box, box) > 0.5f }) return false
-            val fig = Figure(page.index, box, colW)
+            val fig = Figure(page.index, box, colW, text)
             figures += fig
             blocks += fig
             return true
+        }
+
+        // 그림 영역을 가로로 가장 많이 겹치는 열에 배정한다
+        val pendingByStream = regions.groupBy { r ->
+            streams.indices.maxBy { i ->
+                val x0 = streams[i].minOf { it.box.x0 }
+                val x1 = streams[i].maxOf { it.box.x1 }
+                min(x1, r.box.x1) - max(x0, r.box.x0)
+            }
         }
 
         for ((s, rows) in streams.withIndex()) {
@@ -350,6 +400,9 @@ object PageReflow {
 
             var para: StringBuilder? = null
             val paraInlines = ArrayList<InlineMath>()
+            var paraBox: Box? = null       // 지금 문단이 원본에서 차지한 영역
+            val pending = ArrayDeque(pendingByStream[s].orEmpty().sortedBy { it.box.y0 })
+            var equationText = StringBuilder()
             var paraStartsNew = true
             var prev: Row? = null          // 직전 글 줄(수식 줄 제외)
             var prevBottom = top           // 직전에 놓인 것(글·수식)의 아래 끝
@@ -361,20 +414,45 @@ object PageReflow {
             fun flush(continues: Boolean = false) {
                 val p = para ?: return
                 if (p.isNotBlank()) {
-                    blocks += Paragraph(page.index, p.toString(), paraStartsNew, continues, paraInlines.toList())
+                    val src = paraBox?.let { listOf(PageBox(page.index, it)) }.orEmpty()
+                    blocks += Paragraph(page.index, p.toString(), paraStartsNew, continues, paraInlines.toList(), src)
                 }
                 para = null
+                paraBox = null
                 paraInlines.clear()
             }
 
             fun flushEquation() {
                 val e = equation ?: return
                 val pad = 0.25f * h
-                addFigure(Box(max(0f, e.x0 - pad), e.y0 - pad, min(page.width, e.x1 + pad), e.y1 + pad), colW)
+                addFigure(Box(max(0f, e.x0 - pad), e.y0 - pad, min(page.width, e.x1 + pad), e.y1 + pad), colW, clean(equationText.toString()))
                 equation = null
+                equationText = StringBuilder()
+            }
+
+            /** 위쪽 끝이 y보다 위에 있는 그림 영역을 차례대로 내놓는다. */
+            fun emitRegionsAbove(y: Float) {
+                while (pending.isNotEmpty() && pending.first().box.y0 < y) {
+                    val r = pending.removeFirst()
+                    val e = equation
+                    if (e != null && r.box.y0 - e.y1 < 2f * h) {
+                        // 바로 위에서 모으던 수식(식 번호 "(3.1)" 등)과 한 그림으로
+                        equation = e.union(r.box)
+                        equationText.append(r.text).append(' ')
+                        equationLastBaseline = r.box.y1
+                        prevBottom = max(prevBottom, r.box.y1)
+                        continue
+                    }
+                    flushEquation()
+                    flush()
+                    addFigure(r.box, colW, clean(r.text))
+                    prevBottom = max(prevBottom, r.box.y1)
+                }
             }
 
             for (row in rows) {
+                emitRegionsAbove(row.box.y0)
+
                 // 1) 줄 사이 큰 빈 구간에 잉크가 있으면 그림
                 val gapAbove = row.box.y0 - prevBottom
                 val bigGap = gapAbove > max(2.0f * h, leading + 1.2f * h)
@@ -383,7 +461,7 @@ object PageReflow {
                     val ink = page.ink?.inkBounds(
                         Box(figL, prevBottom + 0.3f * h, figR, row.box.y0 - 0.3f * h)
                     )
-                    if (ink != null && figures.none { overlapRatio(it.box, ink) > 0.5f }) {
+                    if (ink != null && !isRule(ink, h) && figures.none { overlapRatio(it.box, ink) > 0.5f }) {
                         flush()
                         addFigure(ink, colW)
                     }
@@ -399,6 +477,7 @@ object PageReflow {
                         flush()
                         row.box
                     }
+                    equationText.append(row.text).append(' ')
                     equationLastBaseline = row.baseline
                     prevBottom = max(prevBottom, row.box.y1)
                     continue
@@ -453,6 +532,7 @@ object PageReflow {
                     paraLines = 0
                 }
                 appendLine(para!!, clean(row.text))
+                paraBox = paraBox?.union(row.box) ?: row.box
                 for (b in row.inlines) {
                     val pad = 0.15f * h
                     val box = Box(max(0f, b.x0 - pad), max(0f, b.y0 - pad), min(page.width, b.x1 + pad), min(page.height, b.y1 + pad))
@@ -473,10 +553,12 @@ object PageReflow {
                 !endsSentence(last.text) &&
                 last.box.x1 >= colR - max(2f * h, 0.12f * colW)
             flush(continues)
+            emitRegionsAbove(Float.MAX_VALUE)
 
             // 마지막 줄 아래 빈 구간의 그림
             if (bottom - prevBottom > 2f * h) {
-                page.ink?.inkBounds(Box(figL, prevBottom + 0.3f * h, figR, bottom))?.let { addFigure(it, colW) }
+                page.ink?.inkBounds(Box(figL, prevBottom + 0.3f * h, figR, bottom))
+                    ?.takeIf { !isRule(it, h) }?.let { addFigure(it, colW) }
             }
         }
         return PageResult(page.index, blocks, removed)
@@ -512,6 +594,9 @@ object PageReflow {
         return t.replace(Regex("""\s+"""), " ").trim()
     }
 
+    /** 잉크 상자(위아래 3pt 여백 포함)가 가로 구분선처럼 얇은가. */
+    private fun isRule(ink: Box, h: Float) = ink.height - 6f < 0.5f * h
+
     private fun overlapRatio(a: Box, b: Box): Float {
         val w = min(a.x1, b.x1) - max(a.x0, b.x0)
         val hh = min(a.y1, b.y1) - max(a.y0, b.y0)
@@ -538,6 +623,7 @@ object Assembler {
                         text = sb.toString(),
                         continuesToNext = next.continuesToNext,
                         inlines = prevPara.inlines + next.inlines,
+                        sources = prevPara.sources + next.sources,
                     )
                     blocks.removeAt(firstText)
                 }

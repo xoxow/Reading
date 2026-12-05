@@ -48,6 +48,8 @@ data class PageInput(
     val height: Float,
     val lines: List<Line>,
     val ink: InkProbe? = null,
+    /** 쪽에 그려진 선·면·이미지의 상자(흰색과 쪽 전체를 덮는 배경은 뺀 것). */
+    val graphics: List<Box> = emptyList(),
 )
 
 sealed interface Block {
@@ -65,7 +67,12 @@ data class Paragraph(
     /** 쪽 끝에서 문장이 끝나지 않아 다음 쪽으로 이어지는가. */
     val continuesToNext: Boolean,
     val inlines: List<InlineMath> = emptyList(),
+    /** 원본에서 이 문단이 차지한 영역(쪽마다 하나). 이미지로 보기와 [원본] 위치 찾기에 쓴다. */
+    val sources: List<PageBox> = emptyList(),
 ) : Block
+
+/** 원본 쪽의 한 영역. */
+data class PageBox(val page: Int, val box: Box)
 
 /** 문장 속 자리표시 문자. */
 const val INLINE_MARK = '￼'
@@ -76,8 +83,11 @@ const val INLINE_MARK = '￼'
  */
 data class InlineMath(val page: Int, val box: Box, val widthEm: Float, val heightEm: Float)
 
-/** 원본 페이지에서 잘라 이미지로 보여 줄 영역. bodyWidth는 본문 폭(표시 크기 비율 계산용). */
-data class Figure(override val page: Int, val box: Box, val bodyWidth: Float) : Block
+/**
+ * 원본 페이지에서 잘라 이미지로 보여 줄 영역. bodyWidth는 본문 폭(표시 크기 비율 계산용).
+ * text는 영역 안에 있던 글자(그림의 라벨, 수식 줄): "글로 보기"로 바꿨을 때 보여 준다.
+ */
+data class Figure(override val page: Int, val box: Box, val bodyWidth: Float, val text: String = "") : Block
 
 /** 원본 쪽이 바뀌는 지점 표시. */
 data class PageMarker(override val page: Int) : Block
