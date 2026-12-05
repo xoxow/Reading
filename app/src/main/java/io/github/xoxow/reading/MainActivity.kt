@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,8 @@ import io.github.xoxow.reading.reflow.PageReflow
 import io.github.xoxow.reading.reflow.PageResult
 import io.github.xoxow.reading.reflow.Paragraph
 import io.github.xoxow.reading.reflow.RunningElements
+import io.github.xoxow.reading.update.UpdateInfo
+import io.github.xoxow.reading.update.Updater
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,6 +134,31 @@ private fun ReaderScreen() {
     var showControls by remember { mutableStateOf(true) }
     var fontSize by remember { mutableStateOf(19f) }
     val errors = remember { mutableStateMapOf<Int, Int>() }
+
+    // 앱 안 업데이트: 켤 때 한 번 확인한다
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateApk by remember { mutableStateOf<File?>(null) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updating by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { update = Updater.check(context) }
+
+    fun runUpdate() {
+        val info = update ?: return
+        updating = true
+        scope.launch {
+            runCatching {
+                val apk = updateApk ?: Updater.download(context, info) { f ->
+                    updateStatus = if (f < 0) "받는 중…" else "받는 중 ${(f * 100).toInt()}%"
+                }.also { updateApk = it }
+                updateStatus = if (Updater.install(context, apk)) {
+                    "설치 화면에서 [업데이트]를 누르세요."
+                } else {
+                    "이 앱의 '설치 허용'을 켠 뒤 돌아와 [업데이트]를 다시 누르세요."
+                }
+            }.onFailure { updateStatus = "업데이트 실패: ${it.message}" }
+            updating = false
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -216,6 +244,17 @@ private fun ReaderScreen() {
                 TextButton(onClick = { fontSize = (fontSize - 1f).coerceAtLeast(14f) }) { Text("가−") }
                 TextButton(onClick = { fontSize = (fontSize + 1f).coerceAtMost(30f) }) { Text("가+") }
                 TextButton(onClick = { showControls = !showControls }) { Text(if (showControls) "접기" else "설정") }
+            }
+            update?.let { info ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        updateStatus ?: "새 버전 #${info.versionCode} (${info.commit})이 있습니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(enabled = !updating, onClick = { runUpdate() }) { Text("업데이트") }
+                }
             }
             if (showControls) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

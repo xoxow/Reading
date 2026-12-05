@@ -70,8 +70,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # 앱 안 업데이트가 읽는 버전 정보 (versionCode는 app/build.gradle.kts와 같이 실행 번호)
+          cat > version.json <<JSON
+          {"versionCode": ${GITHUB_RUN_NUMBER}, "versionName": "0.1.${GITHUB_RUN_NUMBER}-m1", "commit": "${GITHUB_SHA::7}", "fixedKey": ${{ steps.key.outputs.fixed }}}
+          JSON
+          cat version.json
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest reading.apk \
+          gh release create latest reading.apk version.json \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "최신 빌드 #${GITHUB_RUN_NUMBER}" \
