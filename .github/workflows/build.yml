@@ -15,14 +15,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Restore signing key
         id: key
@@ -52,7 +52,7 @@ jobs:
       - name: Show MuPDF version used
         run: ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath | grep -i mupdf || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: reading-apk
           path: reading.apk

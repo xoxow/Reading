@@ -118,8 +118,8 @@ private fun inspectPdf(bytes: ByteArray): String {
         val hasText = text.isNotBlank()
         return buildString {
             appendLine("MuPDF 동작 확인 ✓")
-            appendLine("쪽수: $pageCount")
-            appendLine("첫 쪽 글자 블록: $blockCount개, 글자 ${text.length}자")
+            appendLine("쪽수: ${pageCount}")
+            appendLine("첫 쪽 글자 블록: ${blockCount}개, 글자 ${text.length}자")
             appendLine(
                 if (hasText) "텍스트 레이어 있음 ✓" else "텍스트 레이어 없음 (OCR 안 된 스캔본일 수 있음)"
             )
