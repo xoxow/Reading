@@ -12,6 +12,7 @@ import io.github.xoxow.reading.reflow.InkProbe
 import io.github.xoxow.reading.reflow.Line
 import io.github.xoxow.reading.reflow.PageInput
 import java.io.Closeable
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -39,11 +40,25 @@ class PdfSession(path: String) : Closeable {
                 for (block in st.blocks) {
                     for (ln in block.lines) {
                         val sb = StringBuilder()
-                        for (ch in ln.chars) sb.appendCodePoint(ch.c)
+                        val baselines = ArrayList<Float>(ln.chars.size)
+                        val sizes = ArrayList<Float>(ln.chars.size)
+                        for (ch in ln.chars) {
+                            sb.appendCodePoint(ch.c)
+                            if (ch.c != ' '.code) {
+                                baselines += ch.origin.y - oy
+                                sizes += abs(ch.quad.ll_y - ch.quad.ul_y)
+                            }
+                        }
                         val text = sb.toString().trim()
                         if (text.isEmpty()) continue
                         val r = ln.bbox
-                        lines += Line(Box(r.x0 - ox, r.y0 - oy, r.x1 - ox, r.y1 - oy), text)
+                        val box = Box(r.x0 - ox, r.y0 - oy, r.x1 - ox, r.y1 - oy)
+                        lines += Line(
+                            box = box,
+                            text = text,
+                            baseline = middle(baselines) ?: (box.y1 - box.height * 0.2f),
+                            size = middle(sizes)?.takeIf { it > 0f } ?: box.height,
+                        )
                     }
                 }
             } finally {
@@ -100,6 +115,9 @@ class PdfSession(path: String) : Closeable {
         }
         return bmp
     }
+
+    private fun middle(xs: List<Float>): Float? =
+        if (xs.isEmpty()) null else xs.sorted()[xs.size / 2]
 
     override fun close() {
         doc.destroy()

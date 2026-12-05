@@ -15,8 +15,17 @@ data class Box(val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
     fun vOverlap(o: Box): Float = min(y1, o.y1) - max(y0, o.y0)
 }
 
-/** MuPDF가 준 한 줄(또는 줄 조각). */
-data class Line(val box: Box, val text: String)
+/**
+ * MuPDF가 준 한 줄(또는 줄 조각).
+ * baseline: 글자들이 놓인 기준선의 y. size: 글자 높이(글꼴 크기)의 중앙값.
+ * 줄 상자(box)는 수식 글꼴 때문에 부풀 수 있어, 줄 묶기·간격·제목 판단은 baseline과 size로 한다.
+ */
+data class Line(
+    val box: Box,
+    val text: String,
+    val baseline: Float = box.y1 - box.height * 0.2f,
+    val size: Float = box.height,
+)
 
 /**
  * 페이지를 그린 그림에서 "잉크(어두운 픽셀)"가 있는 영역을 알려 준다.

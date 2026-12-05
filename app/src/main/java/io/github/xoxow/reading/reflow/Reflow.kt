@@ -4,31 +4,73 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** 같은 높이에 놓인 줄 조각들을 묶은 한 줄. */
+/** 같은 기준선에 놓인 줄 조각들을 묶은 한 줄. */
 data class Row(val box: Box, val lines: List<Line>) {
     val text: String = lines.joinToString(" ") { it.text }
+
+    /** 가장 긴 조각(본문 글자)의 기준선과 글자 크기. 첨자 조각에 끌려가지 않게 한다. */
+    private val main: Line = lines.maxBy { it.text.length }
+    val baseline: Float get() = main.baseline
+    val size: Float get() = main.size
 }
 
 object Rows {
-    /** 세로로 절반 이상 겹치는 줄 조각을 한 줄로 묶고, 위에서 아래 순서로 돌려준다. */
+    /**
+     * 기준선이 가까운(글자 크기의 45% 이내) 줄 조각을 한 줄로 묶는다.
+     * 아래·위 첨자는 기준선이 조금 어긋나도 같은 줄로 들어오고,
+     * 분수의 분자·분모처럼 한 줄 이상 떨어진 것은 다른 줄이 된다.
+     */
     fun group(lines: List<Line>): List<Row> {
-        val rows = mutableListOf<MutableList<Line>>()
-        val boxes = mutableListOf<Box>()
-        for (l in lines.sortedBy { it.box.y0 }) {
-            val i = boxes.indexOfFirst { b ->
-                b.vOverlap(l.box) >= 0.5f * min(b.height, l.box.height)
+        val groups = mutableListOf<MutableList<Line>>()
+        // 큰 글자(본문)부터 자리를 잡게 해서, 첨자가 먼저 줄을 차지하지 않게 한다
+        for (l in lines.sortedByDescending { it.text.length }) {
+            val g = groups.firstOrNull { g ->
+                val m = g.first()
+                abs(m.baseline - l.baseline) < 0.45f * max(m.size, l.size)
             }
-            if (i >= 0) {
-                rows[i].add(l)
-                boxes[i] = boxes[i].union(l.box)
-            } else {
-                rows.add(mutableListOf(l))
-                boxes.add(l.box)
+            if (g != null) g.add(l) else groups.add(mutableListOf(l))
+        }
+        return groups
+            .map { g -> Row(g.map { it.box }.reduce(Box::union), g.sortedBy { it.box.x0 }) }
+            .sortedBy { it.baseline }
+    }
+}
+
+/** 수식 줄 판정. */
+object MathText {
+    private val PROSE_WORD = Regex("""[A-Za-z]{3,}""")
+    private const val SYMBOLS = "=+−-<>≤≥^!/|()[]{}∑∏∫√∞·×÷±∈∉⊂⊆∪∩∀∃→⇒⇔¬∧∨"
+
+    fun isMathChar(cp: Int): Boolean =
+        cp == 0xFFFD ||                       // 유니코드로 옮길 수 없는 글리프(대개 수식 기호)
+            cp in 0x1D400..0x1D7FF ||         // 수학용 이탤릭·굵은 글자
+            cp in 0x2200..0x22FF ||           // 수학 연산자
+            cp in 0x2190..0x21FF ||           // 화살표
+            cp in 0x0391..0x03C9 ||           // 그리스 문자
+            Character.isDigit(cp) ||
+            (cp < 0x10000 && SYMBOLS.indexOf(cp.toChar()) >= 0)
+
+    /** 일반 영어 단어(소문자 포함 3글자 이상)의 수. */
+    fun proseWords(text: String): Int =
+        PROSE_WORD.findAll(text).count { m -> m.value.any { it.isLowerCase() } }
+
+    /**
+     * 본문 글이 아니라 수식만 있는 줄인가.
+     * 영어 단어가 없고 수식 글자가 있거나, 영어 단어가 하나 이하이고 수식 글자가 40% 이상이면 수식 줄.
+     */
+    fun isMathRow(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        val words = proseWords(t)
+        var math = 0
+        var nonSpace = 0
+        t.codePoints().forEach { cp ->
+            if (!Character.isWhitespace(cp)) {
+                nonSpace++
+                if (isMathChar(cp)) math++
             }
         }
-        return rows.indices
-            .map { Row(boxes[it], rows[it].sortedBy { l -> l.box.x0 }) }
-            .sortedBy { it.box.y0 }
+        return (words == 0 && math >= 1) || (words <= 1 && math >= 0.4f * nonSpace)
     }
 }
 
@@ -92,36 +134,40 @@ object PageReflow {
             return PageResult(page.index, blocks, removed)
         }
 
-        val longRows = allRows.filter { it.text.length >= 15 }.ifEmpty { allRows }
-        val h = median(longRows.map { it.box.height })
-        val gaps = streams.flatMap { rows -> rows.zipWithNext { a, b -> b.box.y0 - a.box.y1 } }
-            .filter { it > -h && it < 2 * h }
-        val typicalGap = if (gaps.isEmpty()) 0.3f * h else median(gaps)
+        // 본문 글자 크기(h)와 줄 간격(leading: 기준선 사이 거리)
+        val proseRows = allRows.filter { it.text.length >= 15 && !MathText.isMathRow(it.text) }
+            .ifEmpty { allRows }
+        val h = median(proseRows.map { it.size }).coerceAtLeast(1f)
+        val steps = streams.flatMap { rows -> rows.zipWithNext { a, b -> b.baseline - a.baseline } }
+            .filter { it > 0.8f * h && it < 2.5f * h }
+        val leading = if (steps.isEmpty()) 1.3f * h else median(steps)
 
         val blocks = mutableListOf<Block>()
         val figures = mutableListOf<Figure>()
 
-        fun tryFigure(region: Box, colL: Float, colR: Float) {
-            if (region.height <= 0f) return
-            val ink = page.ink?.inkBounds(region) ?: return
-            if (figures.any { overlapRatio(it.box, ink) > 0.5f }) return
-            val fig = Figure(page.index, ink, colR - colL)
+        fun addFigure(box: Box, colW: Float): Boolean {
+            if (figures.any { overlapRatio(it.box, box) > 0.5f }) return false
+            val fig = Figure(page.index, box, colW)
             figures += fig
             blocks += fig
+            return true
         }
 
         for ((s, rows) in streams.withIndex()) {
-            val streamLong = rows.filter { it.text.length >= 15 }.ifEmpty { rows }
-            val colL = percentile(streamLong.map { it.box.x0 }, 0.1f)
-            val colR = percentile(streamLong.map { it.box.x1 }, 0.9f)
+            val streamProse = rows.filter { it.text.length >= 15 && !MathText.isMathRow(it.text) }
+                .ifEmpty { rows }
+            val colL = percentile(streamProse.map { it.box.x0 }, 0.1f)
+            val colR = percentile(streamProse.map { it.box.x1 }, 0.9f)
             val colW = max(colR - colL, 1f)
             val figL = max(0f, colL - 0.1f * colW)
             val figR = min(page.width, colR + 0.1f * colW)
 
             var para: StringBuilder? = null
             var paraStartsNew = true
-            var prev: Row? = null
-            var prevBottom = top
+            var prev: Row? = null          // 직전 글 줄(수식 줄 제외)
+            var prevBottom = top           // 직전에 놓인 것(글·수식)의 아래 끝
+            var equation: Box? = null      // 모으는 중인 수식 영역
+            var equationLastBaseline = 0f
 
             fun flush(continues: Boolean = false) {
                 val p = para ?: return
@@ -131,35 +177,54 @@ object PageReflow {
                 para = null
             }
 
+            fun flushEquation() {
+                val e = equation ?: return
+                val pad = 0.25f * h
+                addFigure(Box(max(0f, e.x0 - pad), e.y0 - pad, min(page.width, e.x1 + pad), e.y1 + pad), colW)
+                equation = null
+            }
+
             for (row in rows) {
                 // 1) 줄 사이 큰 빈 구간에 잉크가 있으면 그림
                 val gapAbove = row.box.y0 - prevBottom
-                val bigGap = gapAbove > max(2.0f * h, typicalGap + 1.5f * h)
+                val bigGap = gapAbove > max(2.0f * h, leading + 1.2f * h)
                 if (bigGap) {
-                    val before = figures.size
-                    tryFigure(
-                        Box(figL, prevBottom + 0.3f * h, figR, row.box.y0 - 0.3f * h),
-                        colL, colR,
+                    flushEquation()
+                    val ink = page.ink?.inkBounds(
+                        Box(figL, prevBottom + 0.3f * h, figR, row.box.y0 - 0.3f * h)
                     )
-                    if (figures.size > before) {
-                        // 그림 앞 문단을 닫고 그림을 그 뒤에 둔다
-                        val fig = blocks.removeAt(blocks.size - 1)
+                    if (ink != null && figures.none { overlapRatio(it.box, ink) > 0.5f }) {
                         flush()
-                        blocks += fig
+                        addFigure(ink, colW)
                     }
                 }
 
+                // 2) 수식만 있는 줄: 가까운 수식 줄끼리 한 영역으로 모아 원본 그대로 보여 준다
+                if (MathText.isMathRow(row.text)) {
+                    val e = equation
+                    equation = if (e != null && row.baseline - equationLastBaseline < 2.5f * h) {
+                        e.union(row.box)
+                    } else {
+                        flushEquation()
+                        flush()
+                        row.box
+                    }
+                    equationLastBaseline = row.baseline
+                    prevBottom = max(prevBottom, row.box.y1)
+                    continue
+                }
+                flushEquation()
+
                 val indent = row.box.x0 - colL
                 val isIndented = indent > 0.8f * h && indent < 0.3f * colW
-                val centered = abs((row.box.x0 + row.box.x1) / 2 - (colL + colR) / 2) < 0.05f * colW &&
-                    row.box.width < 0.7f * colW && indent > 2f * h
 
-                // 2) 제목: 주변보다 큰 글씨의 짧은 줄
-                if (row.box.height > 1.3f * h && row.text.length < 120 && row.box.width < 0.9f * colW) {
+                // 3) 제목: 본문보다 큰 글자의 짧은 줄
+                if (row.size > 1.25f * h && row.text.length < 120 && row.box.width < 0.9f * colW) {
                     flush()
                     val last = blocks.lastOrNull()
-                    if (last is Heading && prev != null && row.box.y0 - prev.box.y1 < h) {
-                        blocks[blocks.size - 1] = last.copy(text = last.text + " " + row.text)
+                    val p = prev
+                    if (last is Heading && p != null && row.baseline - p.baseline < 2f * row.size) {
+                        blocks[blocks.size - 1] = last.copy(text = last.text + " " + clean(row.text))
                     } else {
                         blocks += Heading(page.index, clean(row.text))
                     }
@@ -168,15 +233,14 @@ object PageReflow {
                     continue
                 }
 
-                // 3) 문단 경계
+                // 4) 문단 경계 (기준선 사이 거리로 판단: 수식 글꼴로 부푼 줄 상자에 속지 않는다)
                 val p = prev
                 val startNew = when {
                     para == null -> true
                     p == null -> true
                     bigGap -> true
-                    row.box.y0 - p.box.y1 > typicalGap + 0.7f * h -> true
+                    row.baseline - p.baseline > 1.45f * leading -> true
                     isIndented -> true
-                    centered -> true
                     p.box.x1 < colR - max(2f * h, 0.12f * colW) && endsSentence(p.text) -> true
                     else -> false
                 }
@@ -188,12 +252,10 @@ object PageReflow {
                 }
                 appendLine(para!!, clean(row.text))
 
-                // 가운데 정렬된 짧은 줄(수식 등)은 따로 한 블록
-                if (centered) flush()
-
                 prev = row
                 prevBottom = row.box.y1
             }
+            flushEquation()
 
             // 쪽 끝 처리: 마지막 열의 마지막 문단이 문장 중간에서 끝나면 다음 쪽으로 이어짐
             val last = prev
@@ -205,7 +267,7 @@ object PageReflow {
 
             // 마지막 줄 아래 빈 구간의 그림
             if (bottom - prevBottom > 2f * h) {
-                tryFigure(Box(figL, prevBottom + 0.3f * h, figR, bottom), colL, colR)
+                page.ink?.inkBounds(Box(figL, prevBottom + 0.3f * h, figR, bottom))?.let { addFigure(it, colW) }
             }
         }
         return PageResult(page.index, blocks, removed)

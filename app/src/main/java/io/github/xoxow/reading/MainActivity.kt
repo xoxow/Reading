@@ -1,6 +1,7 @@
 package io.github.xoxow.reading
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -46,6 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import io.github.xoxow.reading.pdf.PdfSession
 import io.github.xoxow.reading.reflow.Assembler
 import io.github.xoxow.reading.reflow.Block
@@ -110,6 +114,8 @@ private fun ReaderScreen() {
     var busy by remember { mutableStateOf(false) }
     var blocks by remember { mutableStateOf<List<Block>>(emptyList()) }
     var removedByPage by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+    var lastInputs by remember { mutableStateOf<List<PageInput>>(emptyList()) }
+    var lastPages by remember { mutableStateOf<List<PageResult>>(emptyList()) }
     var showDiag by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
     var fontSize by remember { mutableStateOf(19f) }
@@ -165,10 +171,12 @@ private fun ReaderScreen() {
                     // 반복 요소(머리말·쪽번호)는 변환할 쪽들 전체를 보고 판단한다
                     val running = RunningElements.learn(inputs)
                     val pages: List<PageResult> = inputs.map { PageReflow.reflow(it, running) }
-                    pages
+                    inputs to pages
                 }
             }
-            result.onSuccess { pages ->
+            result.onSuccess { (inputs, pages) ->
+                lastInputs = inputs
+                lastPages = pages
                 blocks = Assembler.assemble(pages)
                 removedByPage = pages.associate { r -> r.index to r.removed.map { it.text } }
                 val nFig = pages.sumOf { r -> r.blocks.count { it is Figure } }
@@ -216,6 +224,11 @@ private fun ReaderScreen() {
                     Button(enabled = !busy && session != null, onClick = { convert() }) { Text("변환") }
                     Spacer(Modifier.width(8.dp))
                     FilterChip(selected = showDiag, onClick = { showDiag = !showDiag }, label = { Text("진단 보기") })
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        enabled = lastInputs.isNotEmpty(),
+                        onClick = { shareDiagnostics(context, fileName, lastInputs, lastPages) },
+                    ) { Text("진단 내보내기") }
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
@@ -290,6 +303,8 @@ private fun PageMarkerRow(page: Int, errors: Int, onError: (Int) -> Unit, remove
 
 @Composable
 private fun FigureView(session: PdfSession, fig: Figure, showDiag: Boolean) {
+    // 어두운 화면에서는 흰 바탕 그림을 반전해 눈부심을 없앤다
+    val invert = if (isSystemInDarkTheme()) ColorFilter.colorMatrix(INVERT) else null
     // 책에서 본문 폭 대비 그림 폭 비율을 화면에서도 유지한다
     val fraction = (fig.box.width / fig.bodyWidth).coerceIn(0.2f, 1f)
     BoxWithConstraints(
@@ -312,6 +327,7 @@ private fun FigureView(session: PdfSession, fig: Figure, showDiag: Boolean) {
                     bitmap = b.asImageBitmap(),
                     contentDescription = "원본 ${fig.page + 1}쪽 그림",
                     contentScale = ContentScale.FillWidth,
+                    colorFilter = invert,
                     modifier = Modifier.fillMaxWidth(fraction),
                 )
             } else {
@@ -332,3 +348,53 @@ private fun displayName(context: Context, uri: Uri): String =
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
     } ?: "book.pdf"
+
+private val INVERT = ColorMatrix(
+    floatArrayOf(
+        -1f, 0f, 0f, 0f, 255f,
+        0f, -1f, 0f, 0f, 255f,
+        0f, 0f, -1f, 0f, 255f,
+        0f, 0f, 0f, 1f, 0f,
+    )
+)
+
+/**
+ * MuPDF가 뽑은 줄 정보와 변환 결과를 텍스트 파일로 만들어 공유한다.
+ * 이 파일이 있으면 실제 책의 사례를 그대로 단위 테스트로 옮겨 규칙을 고칠 수 있다.
+ */
+private fun shareDiagnostics(context: Context, fileName: String, inputs: List<PageInput>, pages: List<PageResult>) {
+    fun clean(t: String) = t.replace('\t', ' ').replace('\n', ' ')
+    fun f(x: Float) = String.format(Locale.US, "%.1f", x)
+    val dir = File(context.cacheDir, "diag").apply { mkdirs() }
+    val file = File(dir, "reflow-diag.txt")
+    file.bufferedWriter().use { w ->
+        w.write("# reflow diagnostics · $fileName\n")
+        w.write("# LINE\tpage\tx0\ty0\tx1\ty1\tbaseline\tsize\ttext\n")
+        for (p in inputs) {
+            w.write("PAGE\t${p.index + 1}\t${f(p.width)}\t${f(p.height)}\n")
+            for (l in p.lines) {
+                val b = l.box
+                w.write("LINE\t${p.index + 1}\t${f(b.x0)}\t${f(b.y0)}\t${f(b.x1)}\t${f(b.y1)}\t${f(l.baseline)}\t${f(l.size)}\t${clean(l.text)}\n")
+            }
+        }
+        w.write("# RESULT\n")
+        for (r in pages) {
+            for (l in r.removed) w.write("REMOVED\t${r.index + 1}\t${clean(l.text)}\n")
+            for (b in r.blocks) {
+                val desc = when (b) {
+                    is Heading -> "HEADING\t${clean(b.text)}"
+                    is Paragraph -> "PARA\tnew=${b.startsNew} cont=${b.continuesToNext}\t${clean(b.text).take(80)}"
+                    is Figure -> "FIGURE\t${f(b.box.x0)},${f(b.box.y0)},${f(b.box.x1)},${f(b.box.y1)}"
+                    is PageMarker -> "MARK"
+                }
+                w.write("${desc.substringBefore('\t')}\t${r.index + 1}\t${desc.substringAfter('\t')}\n")
+            }
+        }
+    }
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, "진단 파일 보내기"))
+}
