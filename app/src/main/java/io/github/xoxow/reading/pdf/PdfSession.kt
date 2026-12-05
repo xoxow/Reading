@@ -39,18 +39,26 @@ class PdfSession(path: String) : Closeable {
             try {
                 for (block in st.blocks) {
                     for (ln in block.lines) {
-                        val sb = StringBuilder()
                         val baselines = ArrayList<Float>(ln.chars.size)
                         val sizes = ArrayList<Float>(ln.chars.size)
-                        for (ch in ln.chars) {
+                        // 앞뒤 공백을 떼면서 글자별 x도 함께 맞춘다
+                        var first = 0
+                        var last = ln.chars.size - 1
+                        while (first <= last && Character.isWhitespace(ln.chars[first].c)) first++
+                        while (last >= first && Character.isWhitespace(ln.chars[last].c)) last--
+                        if (first > last) continue
+                        val sb = StringBuilder()
+                        val xs = FloatArray(last - first + 1)
+                        for (k in first..last) {
+                            val ch = ln.chars[k]
                             sb.appendCodePoint(ch.c)
+                            xs[k - first] = min(ch.quad.ul_x, ch.quad.ll_x) - ox
                             if (ch.c != ' '.code) {
                                 baselines += ch.origin.y - oy
                                 sizes += abs(ch.quad.ll_y - ch.quad.ul_y)
                             }
                         }
-                        val text = sb.toString().trim()
-                        if (text.isEmpty()) continue
+                        val text = sb.toString()
                         val r = ln.bbox
                         val box = Box(r.x0 - ox, r.y0 - oy, r.x1 - ox, r.y1 - oy)
                         lines += Line(
@@ -58,6 +66,7 @@ class PdfSession(path: String) : Closeable {
                             text = text,
                             baseline = middle(baselines) ?: (box.y1 - box.height * 0.2f),
                             size = middle(sizes)?.takeIf { it > 0f } ?: box.height,
+                            xs = xs,
                         )
                     }
                 }

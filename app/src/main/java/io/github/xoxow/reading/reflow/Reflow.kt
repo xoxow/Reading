@@ -6,12 +6,59 @@ import kotlin.math.min
 
 /** 같은 기준선에 놓인 줄 조각들을 묶은 한 줄. */
 data class Row(val box: Box, val lines: List<Line>) {
-    val text: String = lines.joinToString(" ") { it.text }
+    val text: String = RowText.join(lines)
 
     /** 가장 긴 조각(본문 글자)의 기준선과 글자 크기. 첨자 조각에 끌려가지 않게 한다. */
     private val main: Line = lines.maxBy { it.text.length }
     val baseline: Float get() = main.baseline
     val size: Float get() = main.size
+    val mainBox: Box get() = main.box
+}
+
+/** 한 줄 안의 조각들을 읽는 순서대로 잇는다. */
+object RowText {
+    private val SPACES = Regex("""\s+""")
+
+    /**
+     * 다른 조각의 가로 범위 안에서 시작하는 조각은 그 조각(가장 좁은 것) 속 제자리에 끼워 넣는다.
+     * 예: "there were␣␣types"(빈칸에 수식이 빠짐) + "𝑟" → "there were 𝑟 types".
+     * 글자별 x가 없는 조각은 시작 x 순서로만 잇는다.
+     */
+    fun join(lines: List<Line>): String {
+        val sorted = lines.sortedBy { it.box.x0 }
+        val inserts = java.util.IdentityHashMap<Line, MutableList<Line>>()
+        val top = ArrayList<Line>()
+        for (l in sorted) {
+            val host = sorted.filter { h ->
+                h !== l && hasXs(h) && h.box.width > l.box.width &&
+                    l.box.x0 > h.box.x0 && l.box.x0 < h.box.x1
+            }.minByOrNull { it.box.width } // 가장 좁은(가장 구체적인) 조각 속에
+            if (host != null) inserts.getOrPut(host) { ArrayList() }.add(l) else top += l
+        }
+        return top.joinToString(" ") { spliced(it, inserts) }.replace(SPACES, " ").trim()
+    }
+
+    /** 끼워 넣은 조각에 다시 끼운 조각이 있을 수 있다: "and say that" ← "(𝑛" ← "𝑟)" */
+    private fun spliced(l: Line, inserts: Map<Line, List<Line>>, depth: Int = 0): String {
+        val ins = inserts[l].orEmpty()
+        if (ins.isEmpty() || depth > 8) return l.text
+        return splice(l, ins.map { it to spliced(it, inserts, depth + 1) })
+    }
+
+    private fun hasXs(l: Line) = l.xs != null && l.xs.size == l.text.codePointCount(0, l.text.length)
+
+    private fun splice(host: Line, ins: List<Pair<Line, String>>): String {
+        val xs = host.xs!!
+        val cps = host.text.codePoints().toArray()
+        val sb = StringBuilder()
+        var k = 0
+        for ((l, text) in ins.sortedBy { it.first.box.x0 }) {
+            while (k < cps.size && xs[k] < l.box.x0) sb.appendCodePoint(cps[k++])
+            sb.append(' ').append(text).append(' ')
+        }
+        while (k < cps.size) sb.appendCodePoint(cps[k++])
+        return sb.toString()
+    }
 }
 
 object Rows {
@@ -19,6 +66,7 @@ object Rows {
      * 기준선이 가까운(글자 크기의 45% 이내) 줄 조각을 한 줄로 묶는다.
      * 아래·위 첨자는 기준선이 조금 어긋나도 같은 줄로 들어오고,
      * 분수의 분자·분모처럼 한 줄 이상 떨어진 것은 다른 줄이 된다.
+     * 단, 문장 줄 속에 위아래로 쌓인 작은 수식 조각(이항계수의 아래 칸 등)은 그 문장 줄에 붙인다.
      */
     fun group(lines: List<Line>): List<Row> {
         val groups = mutableListOf<MutableList<Line>>()
@@ -30,9 +78,51 @@ object Rows {
             }
             if (g != null) g.add(l) else groups.add(mutableListOf(l))
         }
-        return groups
-            .map { g -> Row(g.map { it.box }.reduce(Box::union), g.sortedBy { it.box.x0 }) }
-            .sortedBy { it.baseline }
+        val rows = groups.map { toRow(it) }.toMutableList()
+        attachSatellites(rows)
+        return rows.sortedBy { it.baseline }
+    }
+
+    /** 가로로 절반 이상 겹치고 세로로 맞닿은(글자 크기의 절반 이내) 두 줄. */
+    private fun stacked(a: Row, b: Row): Boolean {
+        val xo = min(a.box.x1, b.box.x1) - max(a.box.x0, b.box.x0)
+        if (xo < 0.5f * min(a.box.width, b.box.width)) return false
+        val gap = max(a.box.y0, b.box.y0) - min(a.box.y1, b.box.y1)
+        return gap < 0.5f * max(a.size, b.size)
+    }
+
+    private fun toRow(g: List<Line>) = Row(g.map { it.box }.reduce(Box::union), g.sortedBy { it.box.x0 })
+
+    private fun isProse(r: Row) = MathText.proseWords(r.text) >= 2
+
+    /** 위성 조각: 영어 단어가 없는 짧은 줄. */
+    private fun isSatellite(r: Row): Boolean =
+        MathText.proseWords(r.text) == 0 && r.text.count { !it.isWhitespace() } <= 8
+
+    /**
+     * 위성 조각이 어떤 문장 줄의 글자 높이와 세로로 40% 이상 겹치고 가로로 그 줄 안에 있으면 합친다.
+     * 문장 줄이 아닌 수식 줄(분수의 분자·분모)끼리는 합치지 않는다: 그것은 수식 영역으로 따로 모인다.
+     */
+    private fun attachSatellites(rows: MutableList<Row>) {
+        var changed = true
+        while (changed) {
+            changed = false
+            for (s in rows) {
+                if (!isSatellite(s)) continue
+                val host = rows.filter { p ->
+                    p !== s && isProse(p) &&
+                        s.box.x0 >= p.box.x0 - p.size && s.box.x1 <= p.box.x1 + p.size &&
+                        s.box.vOverlap(p.mainBox) >= 0.4f * s.box.height
+                }.maxByOrNull { s.box.vOverlap(it.mainBox) } ?: continue
+                // 분수의 분자·분모처럼 바로 위아래에 짝이 있으면 붙이지 않는다(한쪽만 붙으면 틀린 식이 된다)
+                if (rows.any { o -> o !== s && o !== host && !isProse(o) && stacked(s, o) }) continue
+                rows.remove(s)
+                rows.remove(host)
+                rows.add(toRow(host.lines + s.lines))
+                changed = true
+                break
+            }
+        }
     }
 }
 
@@ -113,6 +203,11 @@ object PageReflow {
 
     private val SENTENCE_END = Regex("""[.?!:]["'”’)\]]*$""")
 
+    /** 목록 항목의 시작: "a. ", "(b) ", "13. ", "iv) ", "• " */
+    private val LIST_MARKER = Regex("""^(\(?[a-zA-Z]\)|[a-zA-Z]\.|\(?\d{1,3}[.)]|\(?[ivx]{1,4}\)|[•●▪◦])\s""")
+
+    fun startsListItem(text: String) = LIST_MARKER.containsMatchIn(text.trimStart())
+
     fun endsSentence(text: String) = SENTENCE_END.containsMatchIn(text.trimEnd())
 
     fun reflow(page: PageInput, running: RunningElements): PageResult {
@@ -168,6 +263,8 @@ object PageReflow {
             var prevBottom = top           // 직전에 놓인 것(글·수식)의 아래 끝
             var equation: Box? = null      // 모으는 중인 수식 영역
             var equationLastBaseline = 0f
+            var paraLines = 0              // 지금 문단의 줄 수
+            var paraBodyX = 0f             // 지금 문단 둘째 줄부터의 왼쪽 끝(상자 안 문단이면 상자 왼쪽)
 
             fun flush(continues: Boolean = false) {
                 val p = para ?: return
@@ -215,11 +312,15 @@ object PageReflow {
                 }
                 flushEquation()
 
+                /** 앞줄이 문단의 끝처럼 보이는가: 문장이 끝났거나 오른쪽 끝까지 가지 않은 짧은 줄. */
+                fun looksFinished(prevRow: Row) =
+                    endsSentence(prevRow.text) || prevRow.box.x1 < colR - max(2f * h, 0.12f * colW)
+
                 val indent = row.box.x0 - colL
                 val isIndented = indent > 0.8f * h && indent < 0.3f * colW
 
                 // 3) 제목: 본문보다 큰 글자의 짧은 줄
-                if (row.size > 1.25f * h && row.text.length < 120 && row.box.width < 0.9f * colW) {
+                if (row.size > 1.15f * h && row.text.length < 120 && row.box.width < 0.9f * colW) {
                     flush()
                     val last = blocks.lastOrNull()
                     val p = prev
@@ -240,7 +341,13 @@ object PageReflow {
                     p == null -> true
                     bigGap -> true
                     row.baseline - p.baseline > 1.45f * leading -> true
-                    isIndented -> true
+                    // 들여쓰기는 앞줄보다 들어갔고 앞줄이 문단 끝처럼 보일 때만 새 문단:
+                    // 들여 쓴 상자(예제·정의) 안의 줄, 내어쓰기 목록의 둘째 줄에서 끊지 않는다
+                    isIndented && row.box.x0 > p.box.x0 + 0.8f * h && looksFinished(p) -> true
+                    // 목록 항목(a. b. 1. 2. …)의 첫 줄
+                    startsListItem(row.text) && looksFinished(p) -> true
+                    // 내어쓰기: 문단의 이어지는 줄들보다 왼쪽으로 나오면(상자가 끝남, 다음 항목) 새 문단
+                    paraLines >= 2 && row.box.x0 < paraBodyX - 0.8f * h -> true
                     p.box.x1 < colR - max(2f * h, 0.12f * colW) && endsSentence(p.text) -> true
                     else -> false
                 }
@@ -248,9 +355,13 @@ object PageReflow {
                     flush()
                     para = StringBuilder()
                     // 쪽의 첫 줄이 들여쓰기 없이 시작하면 앞 쪽 문단의 연속일 수 있다
-                    paraStartsNew = !(s == 0 && p == null && blocks.none { it !is Figure } && !isIndented)
+                    paraStartsNew = !(s == 0 && p == null && blocks.none { it !is Figure } && !isIndented &&
+                        !startsListItem(row.text))
+                    paraLines = 0
                 }
                 appendLine(para!!, clean(row.text))
+                paraLines++
+                if (paraLines == 2) paraBodyX = row.box.x0
 
                 prev = row
                 prevBottom = row.box.y1

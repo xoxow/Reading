@@ -25,6 +25,12 @@ data class Line(
     val text: String,
     val baseline: Float = box.y1 - box.height * 0.2f,
     val size: Float = box.height,
+    /**
+     * 글자(코드 포인트)마다 왼쪽 끝 x. 없으면 null.
+     * MuPDF는 문장 줄 속 수식 글자 자리를 빈칸으로 비우고 수식 글자를 따로 주므로,
+     * 그 글자를 문장 속 제자리에 끼워 넣는 데 쓴다.
+     */
+    val xs: FloatArray? = null,
 )
 
 /**
