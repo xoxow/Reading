@@ -60,8 +60,8 @@ android {
 }
 
 dependencies {
-    // MuPDF: PDF 분석·렌더링. 첫 빌드에서 받은 버전을 확인한 뒤 고정한다
-    implementation("com.artifex.mupdf:fitz:[1.24,2.0)")
+    // MuPDF: PDF 분석·렌더링
+    implementation("com.artifex.mupdf:fitz:1.28.5")
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
