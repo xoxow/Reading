@@ -58,12 +58,23 @@ data class Heading(override val page: Int, val text: String) : Block
 
 data class Paragraph(
     override val page: Int,
+    /** 문장 속 수식 그림 자리는 INLINE_MARK(U+FFFC)로 표시한다. inlines와 차례대로 짝을 이룬다. */
     val text: String,
     /** 들여쓰기 등으로 새 문단이 시작됨이 확실한가. false면 앞 쪽에서 이어질 수 있다. */
     val startsNew: Boolean,
     /** 쪽 끝에서 문장이 끝나지 않아 다음 쪽으로 이어지는가. */
     val continuesToNext: Boolean,
+    val inlines: List<InlineMath> = emptyList(),
 ) : Block
+
+/** 문장 속 자리표시 문자. */
+const val INLINE_MARK = '￼'
+
+/**
+ * 문장 속에 원본 그대로 그려 넣을 수식(이항계수·분수 등).
+ * widthEm·heightEm은 책 본문 글자 높이를 1로 친 크기: 화면 글자 크기에 맞춰 함께 커진다.
+ */
+data class InlineMath(val page: Int, val box: Box, val widthEm: Float, val heightEm: Float)
 
 /** 원본 페이지에서 잘라 이미지로 보여 줄 영역. bodyWidth는 본문 폭(표시 크기 비율 계산용). */
 data class Figure(override val page: Int, val box: Box, val bodyWidth: Float) : Block

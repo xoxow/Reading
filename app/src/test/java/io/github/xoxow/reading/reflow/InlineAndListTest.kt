@@ -37,35 +37,50 @@ class InlineAndListTest {
 
     @Test
     fun nestedInsertsAreKept() {
-        // "and say that" ← "(𝑛" ← "𝑟)" : 끼운 조각 속에 다시 끼운 조각
-        // 실제 21쪽 좌표 관계: "(𝑛" 169.9~183.1 (𝑛이 넓은 글리프), "𝑟)" 177.1부터
+        // "and say that" ← "(𝑛" ← "𝑟)" : 끼운 조각 속에 다시 끼운 조각 (모두 본문 높이 안: 글자로 남는다)
         val host = frag(90f, 50f, "and say that  (read as)")
-        val open = Line(Box(166f, 39f, 180f, 61f), "(𝑛", 50f, 12.8f, floatArrayOf(166f, 171f))
-        val close = Line(Box(176f, 45f, 189f, 67f), "𝑟)", 50f, 12.8f, floatArrayOf(176f, 182f))
+        val open = Line(Box(166f, 40f, 180f, 52f), "(𝑛", 50f, 12.8f, floatArrayOf(166f, 171f))
+        val close = Line(Box(176f, 40f, 189f, 52f), "𝑟)", 50f, 12.8f, floatArrayOf(176f, 182f))
         val text = Rows.group(listOf(host, open, close)).single().text
         assertTrue(text, text.contains("(𝑛 𝑟)"))
     }
 
     @Test
-    fun lowerHalfOfBinomialJoinsTheProseLine() {
-        // 이항계수의 아래 칸 "𝑟)"는 기준선이 8pt 아래라 따로 묶이지만, 문장 줄과 세로로 겹치므로 붙인다
+    fun binomialInProseBecomesOneInlineImage() {
+        // 실제 21쪽: "(𝑛"은 본문 위로, "𝑟)"는 아래로 튀어나온다. "𝑟)"는 기준선이 8pt 아래라 따로 묶이지만
+        // 문장 줄과 세로로 겹치므로 붙이고, 두 조각을 한 장의 그림으로 만든다
         val prose = frag(90f, 100f, "and say that  represents the number of possible")
-        val bottom = frag(168f, 108.4f, "𝑟)", top = 89f, bottom = 111f)
-        val rows = Rows.group(listOf(prose, bottom))
+        val open = Line(Box(166f, 81f, 180f, 103f), "(𝑛", 100f, 13.4f, floatArrayOf(166f, 171f))
+        val close = Line(Box(173f, 89f, 186f, 111f), "𝑟)", 108.4f, 13.4f, floatArrayOf(173f, 179f))
+        val rows = Rows.group(listOf(prose, open, close))
         assertEquals(1, rows.size)
-        assertTrue(rows[0].text.contains("𝑟)"))
+        val row = rows[0]
+        assertEquals("and say that $INLINE_MARK represents the number of possible", row.text)
+        assertEquals(listOf(Box(166f, 81f, 186f, 111f)), row.inlines)
     }
 
     @Test
-    fun halfOfAFractionDoesNotJoinTheProseLine() {
-        // "There are  = 1140" 속 분수: 분자·분모가 위아래로 짝을 이루면 한쪽만 붙이지 않는다(틀린 식 방지)
+    fun fractionInProseBecomesOneInlineImage() {
+        // "There are  = 1140" 속 분수: 분자·분모를 함께 붙여 한 장의 그림으로(한쪽만 글자로 붙으면 틀린 식이 된다)
         val prose = frag(110f, 100f, "There are  = 1140 possible committees.")
         val num = frag(200f, 94f, "20·19·18", top = 84f, bottom = 97f)
         val den = frag(203f, 108f, "3·2·1", top = 98f, bottom = 111f)
         val rows = Rows.group(listOf(prose, num, den))
-        val proseRow = rows.single { it.text.contains("committees") }
-        assertFalse(proseRow.text, proseRow.text.contains("3·2·1"))
-        assertFalse(proseRow.text, proseRow.text.contains("20·19·18"))
+        val row = rows.single()
+        assertFalse(row.text, row.text.contains("3·2·1") || row.text.contains("20·19·18"))
+        assertEquals(1, row.inlines.size)
+        assertEquals(Box(200f, 84f, 248f, 111f), row.inlines[0])
+    }
+
+    @Test
+    fun paragraphCarriesInlineImagesInOrder() {
+        val prose = frag(90f, 100f, "Thus,  represents the number of groups of size that could be selected")
+        val open = Line(Box(124f, 81f, 136f, 103f), "(𝑛", 100f, 13.4f, floatArrayOf(124f, 129f))
+        val close = Line(Box(131f, 89f, 143f, 111f), "𝑟)", 108.4f, 13.4f, floatArrayOf(131f, 137f))
+        val para = reflowText(prose, open, close).filterIsInstance<Paragraph>().single()
+        assertEquals(1, para.text.count { it == INLINE_MARK })
+        assertEquals(1, para.inlines.size)
+        assertTrue(para.inlines[0].heightEm > 1.5f)
     }
 
     private val body = List(6) { "the quick brown fox jumps over the lazy dog and keeps running far" }

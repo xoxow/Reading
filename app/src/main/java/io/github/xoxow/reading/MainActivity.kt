@@ -27,6 +27,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.em
+import io.github.xoxow.reading.reflow.INLINE_MARK
+import io.github.xoxow.reading.reflow.InlineMath
+import kotlin.math.max
+import kotlin.math.min
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -269,14 +279,7 @@ private fun ReaderScreen() {
                         ),
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
                     )
-                    is Paragraph -> Text(
-                        block.text,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Serif,
-                            fontSize = fontSize.sp, lineHeight = (fontSize * 1.6f).sp,
-                        ),
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 7.dp),
-                    )
+                    is Paragraph -> ParagraphText(s, block, fontSize)
                     is Figure -> if (s != null) FigureView(s, block, showDiag)
                 }
             }
@@ -284,6 +287,63 @@ private fun ReaderScreen() {
         }
     }
 }
+
+/** 문단. 문장 속 수식(INLINE_MARK 자리)은 원본 쪽에서 잘라 낸 그림으로 글 속에 넣는다. */
+@Composable
+private fun ParagraphText(session: PdfSession?, block: Paragraph, fontSize: Float) {
+    val style = TextStyle(fontFamily = FontFamily.Serif, fontSize = fontSize.sp, lineHeight = (fontSize * LINE_HEIGHT).sp)
+    val modifier = Modifier.padding(horizontal = 20.dp, vertical = 7.dp)
+    if (block.inlines.isEmpty() || session == null) {
+        Text(block.text.replace(INLINE_MARK.toString(), "▢"), style = style, modifier = modifier)
+        return
+    }
+    val text = buildAnnotatedString {
+        var k = 0
+        for (ch in block.text) {
+            if (ch == INLINE_MARK && k < block.inlines.size) {
+                appendInlineContent("m$k", "[수식]")
+                k++
+            } else {
+                append(ch)
+            }
+        }
+    }
+    val inline = block.inlines.mapIndexed { i, m ->
+        // 책의 글자 높이(글리프 상자)는 글꼴 크기의 약 1.15배. 줄 높이를 넘으면 윗줄과 겹치므로 줄 높이 안으로 줄인다
+        val scale = min(INLINE_SCALE, INLINE_MAX_EM / max(m.heightEm, 0.01f))
+        "m$i" to InlineTextContent(
+            Placeholder((m.widthEm * scale).em, (m.heightEm * scale).em, PlaceholderVerticalAlign.TextCenter),
+        ) { InlineMathImage(session, m, fontSize * m.widthEm * scale) }
+    }.toMap()
+    Text(text, inlineContent = inline, style = style, modifier = modifier)
+}
+
+@Composable
+private fun InlineMathImage(session: PdfSession, m: InlineMath, widthSp: Float) {
+    val invert = if (isSystemInDarkTheme()) ColorFilter.colorMatrix(INVERT) else null
+    val widthPx = with(LocalDensity.current) { widthSp.sp.toPx() }.toInt().coerceAtLeast(1)
+    val key = "i:${m.page}:${m.box}:$widthPx"
+    val bmp by produceState<Bitmap?>(figureCache.get(key), key) {
+        if (value == null) {
+            value = withContext(MuPdfThread) {
+                runCatching { session.renderCrop(m.page, m.box, widthPx) }.getOrNull()
+            }?.also { figureCache.put(key, it) }
+        }
+    }
+    bmp?.let {
+        Image(
+            bitmap = it.asImageBitmap(),
+            contentDescription = "수식",
+            contentScale = ContentScale.FillBounds,
+            colorFilter = invert,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private const val LINE_HEIGHT = 1.6f
+private const val INLINE_SCALE = 1.15f
+private const val INLINE_MAX_EM = 1.55f
 
 @Composable
 private fun PageMarkerRow(page: Int, errors: Int, onError: (Int) -> Unit, removed: List<String>) {

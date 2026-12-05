@@ -6,13 +6,86 @@ import kotlin.math.min
 
 /** 같은 기준선에 놓인 줄 조각들을 묶은 한 줄. */
 data class Row(val box: Box, val lines: List<Line>) {
-    val text: String = RowText.join(lines)
-
     /** 가장 긴 조각(본문 글자)의 기준선과 글자 크기. 첨자 조각에 끌려가지 않게 한다. */
     private val main: Line = lines.maxBy { it.text.length }
     val baseline: Float get() = main.baseline
     val size: Float get() = main.size
     val mainBox: Box get() = main.box
+
+    /** 읽는 순서의 글. 문장 속 수식 그림 자리는 INLINE_MARK. */
+    val text: String
+
+    /** 문장 속 수식 그림 영역(글 속 INLINE_MARK 차례대로). */
+    val inlines: List<Box>
+
+    init {
+        val plain = RowText.join(lines)
+        val clusters = if (MathText.proseWords(plain) >= 2) InlineClusters.find(lines, main) else emptyList()
+        if (clusters.isEmpty()) {
+            text = plain
+            inlines = emptyList()
+        } else {
+            val members = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Line, Boolean>())
+            clusters.forEach { members.addAll(it.members) }
+            val marks = clusters.map { Line(it.box, INLINE_MARK.toString(), main.baseline, main.size) }
+            text = RowText.join(lines.filter { it !in members } + marks)
+            inlines = clusters.map { it.box }.sortedBy { it.x0 }
+        }
+    }
+}
+
+/**
+ * 문장 줄 속의 "키 큰" 수식: 본문 글자 높이 범위를 위나 아래로 크게 벗어나는 조각들
+ * (이항계수, 분수, 큰 괄호). 글자로 풀면 구조가 사라지므로 원본 그대로 그림으로 넣는다.
+ */
+object InlineClusters {
+    class Cluster(val members: List<Line>, val box: Box)
+
+    fun find(lines: List<Line>, main: Line): List<Cluster> {
+        val h = main.size
+        val band = main.box
+        fun tall(l: Line) = l !== main && (l.box.y0 < band.y0 - 0.3f * h || l.box.y1 > band.y1 + 0.3f * h)
+        val seeds = lines.filter(::tall)
+        if (seeds.isEmpty()) return emptyList()
+        // 가로로 겹치거나 맞닿은 키 큰 조각끼리 묶는다
+        val groups = ArrayList<MutableList<Line>>()
+        for (l in seeds.sortedBy { it.box.x0 }) {
+            val g = groups.lastOrNull()
+            if (g != null && l.box.x0 <= g.maxOf { it.box.x1 } + 0.25f * h) g += l else groups += mutableListOf(l)
+        }
+        return groups.map { g ->
+            var box = g.map { it.box }.reduce(Box::union)
+            // 묶음의 가로 범위 안에 대부분 들어가는 보통 조각(분수 속 "=" 등)도 함께
+            val inside = lines.filter { l ->
+                l !== main && l !in g && overlapX(l.box, box) > 0.5f * l.box.width
+            }
+            val members = (g + inside).toMutableList()
+            box = members.map { it.box }.reduce(Box::union)
+            // 바로 옆에 붙은 짧은 기호 조각도 함께: 큰 괄호 "("는 MuPDF가 상자를 보통 글자 높이로 준다
+            var grew = true
+            while (grew) {
+                grew = false
+                for (l in lines) {
+                    if (l === main || l in members || !isSymbolPiece(l)) continue
+                    val gap = max(l.box.x0 - box.x1, box.x0 - l.box.x1)
+                    if (gap <= 0.3f * h && l.box.vOverlap(box) > 0.5f * l.box.height) {
+                        members += l
+                        box = box.union(l.box)
+                        grew = true
+                    }
+                }
+            }
+            Cluster(members, box)
+        }
+    }
+
+    /** 괄호·기호·숫자로만 된 짧은 조각("(", "4!(", ")."): 영어 글자가 없다. */
+    private fun isSymbolPiece(l: Line): Boolean {
+        val t = l.text.trim()
+        return t.isNotEmpty() && t.codePointCount(0, t.length) <= 4 && t.none { it in 'A'..'Z' || it in 'a'..'z' }
+    }
+
+    private fun overlapX(a: Box, b: Box) = min(a.x1, b.x1) - max(a.x0, b.x0)
 }
 
 /** 한 줄 안의 조각들을 읽는 순서대로 잇는다. */
@@ -83,6 +156,20 @@ object Rows {
         return rows.sortedBy { it.baseline }
     }
 
+    /** s와 위아래로 쌓인(문장 줄이 아닌) 줄들을 차례로 모은다. */
+    private fun stackOf(s: Row, rows: List<Row>): List<Row> {
+        val stack = mutableListOf(s)
+        var i = 0
+        while (i < stack.size) {
+            val a = stack[i++]
+            for (o in rows) if (o !in stack && !isProse(o) && stacked(a, o)) stack += o
+        }
+        return stack
+    }
+
+    /** 분수 한 칸이 될 만한 짧은 수식 줄. */
+    private fun isStackPart(r: Row) = MathText.proseWords(r.text) == 0 && r.text.count { !it.isWhitespace() } <= 20
+
     /** 가로로 절반 이상 겹치고 세로로 맞닿은(글자 크기의 절반 이내) 두 줄. */
     private fun stacked(a: Row, b: Row): Boolean {
         val xo = min(a.box.x1, b.box.x1) - max(a.box.x0, b.box.x0)
@@ -109,16 +196,19 @@ object Rows {
             changed = false
             for (s in rows) {
                 if (!isSatellite(s)) continue
+                // 분수의 분자·분모처럼 위아래로 쌓인 조각은 한 묶음으로만 붙인다(한쪽만 붙으면 틀린 식이 된다).
+                // 붙은 묶음은 문장 속 수식 그림이 된다(InlineClusters).
+                val stack = stackOf(s, rows)
+                if (stack.size > 1 && stack.any { !isStackPart(it) }) continue
+                val sBox = stack.map { it.box }.reduce(Box::union)
                 val host = rows.filter { p ->
-                    p !== s && isProse(p) &&
-                        s.box.x0 >= p.box.x0 - p.size && s.box.x1 <= p.box.x1 + p.size &&
-                        s.box.vOverlap(p.mainBox) >= 0.4f * s.box.height
-                }.maxByOrNull { s.box.vOverlap(it.mainBox) } ?: continue
-                // 분수의 분자·분모처럼 바로 위아래에 짝이 있으면 붙이지 않는다(한쪽만 붙으면 틀린 식이 된다)
-                if (rows.any { o -> o !== s && o !== host && !isProse(o) && stacked(s, o) }) continue
-                rows.remove(s)
-                rows.remove(host)
-                rows.add(toRow(host.lines + s.lines))
+                    // 가로로는 문장 줄 안이거나 바로 옆(줄 끝의 분수 "less than 1/2?" 등)
+                    p !in stack && isProse(p) &&
+                        sBox.x1 >= p.box.x0 - p.size && sBox.x0 <= p.box.x1 + p.size &&
+                        sBox.vOverlap(p.mainBox) >= (if (stack.size > 1) 0.25f else 0.4f) * sBox.height
+                }.maxByOrNull { sBox.vOverlap(it.mainBox) } ?: continue
+                rows.removeAll { it === host || it in stack }
+                rows.add(toRow(host.lines + stack.flatMap { it.lines }))
                 changed = true
                 break
             }
@@ -133,6 +223,7 @@ object MathText {
 
     fun isMathChar(cp: Int): Boolean =
         cp == 0xFFFD ||                       // 유니코드로 옮길 수 없는 글리프(대개 수식 기호)
+            cp == INLINE_MARK.code ||         // 문장 속 수식 그림 자리
             cp in 0x1D400..0x1D7FF ||         // 수학용 이탤릭·굵은 글자
             cp in 0x2200..0x22FF ||           // 수학 연산자
             cp in 0x2190..0x21FF ||           // 화살표
@@ -258,6 +349,7 @@ object PageReflow {
             val figR = min(page.width, colR + 0.1f * colW)
 
             var para: StringBuilder? = null
+            val paraInlines = ArrayList<InlineMath>()
             var paraStartsNew = true
             var prev: Row? = null          // 직전 글 줄(수식 줄 제외)
             var prevBottom = top           // 직전에 놓인 것(글·수식)의 아래 끝
@@ -269,9 +361,10 @@ object PageReflow {
             fun flush(continues: Boolean = false) {
                 val p = para ?: return
                 if (p.isNotBlank()) {
-                    blocks += Paragraph(page.index, p.toString(), paraStartsNew, continues)
+                    blocks += Paragraph(page.index, p.toString(), paraStartsNew, continues, paraInlines.toList())
                 }
                 para = null
+                paraInlines.clear()
             }
 
             fun flushEquation() {
@@ -325,9 +418,9 @@ object PageReflow {
                     val last = blocks.lastOrNull()
                     val p = prev
                     if (last is Heading && p != null && row.baseline - p.baseline < 2f * row.size) {
-                        blocks[blocks.size - 1] = last.copy(text = last.text + " " + clean(row.text))
+                        blocks[blocks.size - 1] = last.copy(text = last.text + " " + headingText(row.text))
                     } else {
-                        blocks += Heading(page.index, clean(row.text))
+                        blocks += Heading(page.index, headingText(row.text))
                     }
                     prev = row
                     prevBottom = row.box.y1
@@ -360,6 +453,11 @@ object PageReflow {
                     paraLines = 0
                 }
                 appendLine(para!!, clean(row.text))
+                for (b in row.inlines) {
+                    val pad = 0.15f * h
+                    val box = Box(max(0f, b.x0 - pad), max(0f, b.y0 - pad), min(page.width, b.x1 + pad), min(page.height, b.y1 + pad))
+                    paraInlines += InlineMath(page.index, box, box.width / h, box.height / h)
+                }
                 paraLines++
                 if (paraLines == 2) paraBodyX = row.box.x0
 
@@ -406,6 +504,8 @@ object PageReflow {
         "ﬀ" to "ff", "ﬁ" to "fi", "ﬂ" to "fl", "ﬃ" to "ffi", "ﬄ" to "ffl", "­" to "",
     )
 
+    private fun headingText(t: String) = clean(t.replace(INLINE_MARK.toString(), ""))
+
     fun clean(text: String): String {
         var t = text
         for ((k, v) in LIGATURES) t = t.replace(k, v)
@@ -434,7 +534,11 @@ object Assembler {
                 if (next != null && !next.startsNew) {
                     val sb = StringBuilder(prevPara.text)
                     PageReflow.appendLine(sb, next.text)
-                    out[prevIdx] = prevPara.copy(text = sb.toString(), continuesToNext = next.continuesToNext)
+                    out[prevIdx] = prevPara.copy(
+                        text = sb.toString(),
+                        continuesToNext = next.continuesToNext,
+                        inlines = prevPara.inlines + next.inlines,
+                    )
                     blocks.removeAt(firstText)
                 }
             }
