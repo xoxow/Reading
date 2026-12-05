@@ -8,3 +8,4 @@ local.properties
 *.jks
 *.keystore
 *.pdf
+__pycache__/
