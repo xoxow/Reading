@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# 서명 키와 책 파일은 절대 저장소에 올리지 않는다 (공개 저장소)
+*.jks
+*.keystore
+*.pdf

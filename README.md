@@ -1,1 +1,38 @@
-# Reading
+# Reading — 원서 PDF 리더
+
+논리학·수학·물리학 원서 PDF를 폰에서 e북처럼(리플로우) 읽는 개인용 안드로이드 앱.
+설계는 "원서 PDF 리더 앱 설계 문서"를 따른다.
+
+## 현재 단계: M0 (개발 환경)
+
+완료 기준
+- [ ] GitHub Actions로 빌드한 앱이 폰에 설치돼 열린다
+- [ ] MuPDF 라이브러리가 빌드에 들어간다 (앱에서 PDF를 열면 쪽수와 첫 쪽 글자가 나온다)
+- [ ] 고정 키로 서명한 두 번째 빌드가 기존 앱 위에 데이터 손실 없이 설치된다
+
+## 설치 방법 (폰에서)
+
+1. 코드를 올리면(push) GitHub Actions가 자동으로 빌드한다 (몇 분).
+2. 저장소의 **Releases → latest** 에서 `reading.apk`를 받는다.
+3. 받은 파일을 열어 설치한다. 처음에는 "출처를 알 수 없는 앱 설치"를 허용해야 한다.
+
+## 서명 키 등록 (한 번만)
+
+빌드마다 같은 키로 서명해야 새 버전이 기존 앱 위에 설치되고 데이터가 남는다.
+저장소 **Settings → Secrets and variables → Actions → New repository secret** 에 네 개를 등록한다.
+
+| 이름 | 값 |
+| --- | --- |
+| `SIGNING_KEYSTORE_BASE64` | 키 파일을 base64로 바꾼 긴 문자열 |
+| `SIGNING_STORE_PASSWORD` | 키 비밀번호 |
+| `SIGNING_KEY_PASSWORD` | 키 비밀번호 (위와 같음) |
+| `SIGNING_KEY_ALIAS` | `reading` |
+
+키 파일과 비밀번호는 저장소에 올리지 않는다(공개 저장소). 따로 안전한 곳에 백업해 둔다.
+키를 잃어버리면 앱을 지우고 새로 설치해야 하므로 그동안 모은 데이터가 사라진다.
+
+## 구조
+
+- `app/` — 안드로이드 앱 (Kotlin, Jetpack Compose)
+- `.github/workflows/build.yml` — APK 빌드와 `latest` 릴리스 게시
+- PDF 분석: [MuPDF](https://mupdf.com/) (`com.artifex.mupdf:fitz`, AGPL)

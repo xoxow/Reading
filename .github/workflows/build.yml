@@ -1,0 +1,70 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "fixed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::SIGNING_KEYSTORE_BASE64 secret이 없어 임시 디버그 키로 서명합니다. 다음 빌드는 기존 앱 위에 설치되지 않습니다."
+            echo "fixed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk reading.apk
+          ls -lh reading.apk
+
+      - name: Show MuPDF version used
+        run: ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath | grep -i mupdf || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reading-apk
+          path: reading.apk
+
+      # 폰 브라우저에서 바로 받을 수 있게 고정 주소의 릴리스로 올린다
+      - name: Publish to "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest reading.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "최신 빌드 #${GITHUB_RUN_NUMBER}" \
+            --notes "브랜치: ${GITHUB_REF_NAME} · 커밋: ${GITHUB_SHA::7} · 고정 서명 키: ${{ steps.key.outputs.fixed }}"
